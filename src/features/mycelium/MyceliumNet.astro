@@ -3,7 +3,7 @@
 // of its own: Mycelium.astro styles it, so these hundreds of elements don't
 // each carry a scoping attribute.
 import { label, pillars, type PillarKey } from '@shared/content/catalog';
-import { BUTTON_R, LABEL_R } from './lib/jukebox-art';
+import { BUTTON_R, BUTTON_RING, LABEL_R } from './lib/jukebox-art';
 import { startInRing, type Drawing } from './lib/layouts';
 
 type Props = Drawing & {
@@ -181,6 +181,9 @@ const { id, net, ring, open } = Astro.props;
               </textPath>
             </text>
           </g>
+          <text class="jb-prompt" y={BUTTON_RING + BUTTON_R + 20} text-anchor="middle">
+            Choose a silo to play
+          </text>
           {net.jukebox.buttons.map((b) => {
             const p = pillars.find((q) => q.key === b.key)!;
             return (

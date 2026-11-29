@@ -139,7 +139,7 @@ export function initJukebox(root: HTMLElement) {
   let player: Player | null = null;
 
   // grow (or pull back) the strand from the jukebox to a node, in the drawing on screen
-  function strand(key: string, on: boolean) {
+  function strand(key: string, on: boolean, wait = 0) {
     boxes.forEach((box) => {
       const g = box.querySelector<SVGGElement>(`.jb-thread[data-for="${key}"]`);
       if (!g) return;
@@ -149,7 +149,7 @@ export function initJukebox(root: HTMLElement) {
         p.animate(
           { strokeDashoffset: on ? [1.5, 0] : [0, 1.5] },
           on
-            ? { duration: Number(p.dataset.dur), delay: Number(p.dataset.delay), easing: 'cubic-bezier(0.25, 0.6, 0.3, 1)', fill: 'backwards' }
+            ? { duration: Number(p.dataset.dur), delay: wait + Number(p.dataset.delay), easing: 'cubic-bezier(0.25, 0.6, 0.3, 1)', fill: 'backwards' }
             : { duration: 450, easing: 'ease-in' },
         );
       });
@@ -181,7 +181,10 @@ export function initJukebox(root: HTMLElement) {
     }
     playing = key;
     player = btn.dataset.src ? track(btn.dataset.src) : placeholder(key);
-    strand(key, true);
+    // picked on the way in: the record settles and the nodes burst out first
+    const entering = root.classList.contains('intro');
+    if (entering) root.dispatchEvent(new CustomEvent('myc-enter'));
+    strand(key, true, entering ? 1300 : 0);
     show(key);
   }
 

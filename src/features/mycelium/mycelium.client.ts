@@ -17,10 +17,11 @@ export function initMycelium(root: HTMLElement) {
   let current = ''; // the silo in focus, if any
 
   // ---------- the way in ----------
-  // A first visit (this session) starts with the four discs overlapped in a
-  // ring; the inline script in Mycelium.astro decides that before first paint
-  // by adding .intro. Entering breaks them out to their places, then names
-  // and the web come in.
+  // A first visit (this session) opens on the record, big in the middle,
+  // asking for a silo to play, with the four discs tucked into it; the inline
+  // script in Mycelium.astro decides that before first paint by adding
+  // .intro. Picking a silo (or entering without sound) settles the record and
+  // the discs burst out to their places, then names and the web come in.
   const drawWeb = (lag = 0) => {
     if (reduce.matches) return;
     shownNet()
@@ -36,20 +37,25 @@ export function initMycelium(root: HTMLElement) {
   const enterBtn = root.querySelector<HTMLButtonElement>('.enter')!;
   if (root.classList.contains('intro')) {
     const bodies = [...root.querySelectorAll<SVGGElement>('.node-body')];
-    const ringed = (b: SVGGElement) => `translate(${b.dataset.dx}px, ${b.dataset.dy}px) scale(${b.dataset.k})`;
+    const tucked = (b: SVGGElement) => `translate(${b.dataset.dx}px, ${b.dataset.dy}px) scale(${b.dataset.k})`;
     const breakOut = bodies.map((b, i) =>
-      b.animate([{ transform: ringed(b) }, { transform: 'none' }], {
+      b.animate([{ transform: tucked(b), opacity: 0 }, { transform: 'none', opacity: 1 }], {
         duration: 1150,
-        delay: (i % 4) * 70,
+        delay: 250 + (i % 4) * 70,
         easing: EASE,
         fill: 'backwards',
       }),
     );
-    breakOut.forEach((a) => a.pause()); // hold the ring until entered
+    breakOut.forEach((a) => a.pause()); // hold them in the record until entered
     root.classList.add('primed');
 
-    enterBtn.addEventListener('click', () => {
-      enterBtn.remove();
+    // Entered by picking a silo on the record (it sends myc-enter) or by the
+    // quiet way in.
+    let entered = false;
+    const enter = () => {
+      if (entered) return;
+      entered = true;
+      enterBtn.closest('.enter-wrap')?.remove();
       root.classList.remove('intro');
       try {
         sessionStorage.setItem('silo-entered', '1');
@@ -57,9 +63,11 @@ export function initMycelium(root: HTMLElement) {
       breakOut.forEach((a) => a.play());
       Promise.all(breakOut.map((a) => a.finished)).then(() => root.classList.remove('mixing'));
       drawWeb(700);
-    });
+    };
+    enterBtn.addEventListener('click', enter);
+    root.addEventListener('myc-enter', enter);
   } else {
-    enterBtn.remove();
+    enterBtn.closest('.enter-wrap')?.remove();
     drawWeb();
   }
 

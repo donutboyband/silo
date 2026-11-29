@@ -131,10 +131,11 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
 
   {drawings.map((d) => <MyceliumNet {...d} open={focus} />)}
 
-  {/* The front door: covers the drawing until the ring is entered. */}
-  <button class="enter" type="button" aria-label={`Enter ${label.name}`}>
-    <span class="enter-label">Enter ↘</span>
-  </button>
+  {/* The way in: the record asks for a silo to play (its buttons start the
+      music and break the nodes out); this enters without sound. */}
+  <div class="enter-wrap">
+    <button class="enter" type="button">Or enter without sound ↘</button>
+  </div>
 
   {/* Each silo's page (FocusPanels from the view), opened beside its colony. */}
   <slot />
@@ -261,9 +262,6 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   }
 
   /* ---------- the jukebox: a record ---------- */
-  .myc .jukebox {
-    transition: opacity 0.6s ease 0.9s;
-  }
   .myc .jb-art {
     color: var(--fg);
     opacity: 0.6;
@@ -442,7 +440,7 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
     mix-blend-mode: screen;
   }
   .myc.intro .web,
-  .myc.intro .jukebox,
+  .myc.intro .jb-thread,
   .myc.intro .node-label {
     opacity: 0;
   }
@@ -498,38 +496,80 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   .myc .tall .open[data-node='recording'] .node-label.below {
     transform: translateY(-135px);
   }
-  .myc .enter {
-    all: unset;
+  .myc .enter-wrap {
     position: absolute;
-    inset: 0;
+    left: 0;
+    right: 0;
+    bottom: 1.5%;
     z-index: 2;
     display: flex;
-    align-items: flex-end;
     justify-content: center;
-    cursor: pointer;
+    pointer-events: none;
   }
   /* no way in to show (returning visit, reduced motion, no JS) */
-  .myc:not(.intro) .enter {
+  .myc:not(.intro) .enter-wrap {
     display: none;
   }
-  .myc .enter-label {
-    margin-bottom: 1.5%;
-    padding: 6px 12px;
-    font-size: 14px;
+  .myc .enter {
+    all: unset;
+    pointer-events: auto;
+    cursor: pointer;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fg);
+    opacity: 0.6;
+    font-variation-settings: 'wdth' 100;
+  }
+  .myc .enter:hover,
+  .myc .enter:focus-visible {
+    background: var(--fg);
+    color: var(--bg);
+    opacity: 1;
+    outline: none;
+  }
+
+  /* The record is the way in: big in the middle, asking for a silo to play,
+     then it settles back to its spot as the nodes burst out of it. */
+  .myc .jukebox {
+    transition:
+      opacity 0.6s ease 0.9s,
+      transform 1.1s cubic-bezier(0.76, 0, 0.24, 1);
+  }
+  .myc .wide .jukebox {
+    transform-origin: 492px 318px;
+  }
+  .myc .tall .jukebox {
+    transform-origin: 455px 700px;
+  }
+  .myc.intro .wide .jukebox {
+    transform: translate(8px, -8px) scale(1.9);
+  }
+  .myc.intro .tall .jukebox {
+    transform: translate(-155px, -110px) scale(1.7);
+  }
+  .myc .jb-prompt {
+    font-family: var(--f-mono);
+    font-size: 11px;
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--fg);
     font-variation-settings: 'wdth' 100;
+    fill: var(--fg);
     animation: myc-nudge 1.6s ease-in-out infinite;
   }
-  .myc .enter:hover .enter-label,
-  .myc .enter:focus-visible .enter-label {
-    background: var(--fg);
-    color: var(--bg);
+  .myc:not(.intro) .jb-prompt {
+    display: none;
   }
-  .myc .enter:focus-visible {
-    outline: none;
+  .myc.intro .jb-btn-core {
+    animation: jb-pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes jb-pulse {
+    50% {
+      opacity: 1;
+    }
   }
   @keyframes myc-nudge {
     50% {
@@ -679,7 +719,8 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .myc .enter-label {
+    .myc .jb-prompt,
+    .myc .jb-btn-core {
       animation: none;
     }
   }

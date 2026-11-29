@@ -66,9 +66,10 @@ export const drawings: Drawing[] = [
   },
 ];
 
-// The way in: the four discs start overlapped in a ring around the middle,
-// then break out to their places. For node i: how far to shift it from its
-// spot, and how much bigger it starts.
+// The way in: the four discs start tucked into the record (the jukebox),
+// small and unseen, then burst out of it to their places once a silo's music
+// is picked. Without a record they start overlapped in a ring round the
+// middle. For node i: how far to shift it from its spot, and its scale.
 const RING = [
   [0, -1],
   [1, 0],
@@ -77,6 +78,7 @@ const RING = [
 ];
 export const startInRing = (net: Network, i: number, r: number) => {
   const n = net.nodes[i];
+  if (net.jukebox) return { dx: Math.round(net.jukebox.x - n.x), dy: Math.round(net.jukebox.y - n.y), k: 0.2 };
   return {
     dx: Math.round(net.w / 2 + RING[i][0] * r - n.x),
     dy: Math.round(net.h / 2 + RING[i][1] * r - n.y),
