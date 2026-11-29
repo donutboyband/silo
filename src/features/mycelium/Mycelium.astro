@@ -15,6 +15,7 @@ import { drawings } from './lib/layouts';
 import { usPaths } from './lib/usmap';
 import { siloArt } from './lib/silo-art';
 import { sandboxArt } from './lib/sandbox-art';
+import { jukeboxArt } from './lib/jukebox-art';
 import MyceliumNet from './MyceliumNet.astro';
 
 interface Props {
@@ -30,6 +31,7 @@ const us = usPaths();
 const arts = [
   { id: 'silo-art', art: siloArt() },
   { id: 'sandbox-art', art: sandboxArt(pillars.find((p) => p.key === 'label')!.items) },
+  { id: 'jukebox-art', art: jukeboxArt() },
 ];
 
 // Before first paint: a first visit this session gets the way in (the discs
@@ -258,6 +260,129 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
     stroke-opacity: 0.25;
   }
 
+  /* ---------- the jukebox: a record ---------- */
+  .myc .jukebox {
+    transition: opacity 0.6s ease 0.9s;
+  }
+  .myc .jb-art {
+    color: var(--fg);
+    opacity: 0.6;
+    stroke-dashoffset: 0;
+    transition: opacity 0.4s;
+  }
+  .myc[data-playing] .jb-art {
+    opacity: 0.9;
+  }
+  /* it spins about its centre while something plays */
+  .myc .jb-disc {
+    transform-origin: 0 0;
+  }
+  .myc[data-playing] .jb-disc {
+    animation: myc-spin 1.8s linear infinite;
+  }
+  .myc .jb-label {
+    fill: #1a1a1a;
+    stroke: var(--fg);
+    stroke-opacity: 0.4;
+    stroke-width: 0.8;
+    transition: fill 0.4s;
+  }
+  .myc .jb-label-mark {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s;
+  }
+  .myc[data-playing='recording'] .jb-label {
+    fill: #ff5b26;
+  }
+  .myc[data-playing='recording'] .jb-label-mark[data-for='recording'] {
+    opacity: 1;
+  }
+  .myc[data-playing='decamp'] .jb-label {
+    fill: #e9dcb8;
+  }
+  .myc[data-playing='decamp'] .jb-label-mark[data-for='decamp'] {
+    opacity: 1;
+  }
+  .myc[data-playing='creators'] .jb-label {
+    fill: #a6d96a;
+  }
+  .myc[data-playing='creators'] .jb-label-mark[data-for='creators'] {
+    opacity: 1;
+  }
+  .myc[data-playing='label'] .jb-label {
+    fill: #8fa8ff;
+  }
+  .myc[data-playing='label'] .jb-label-mark[data-for='label'] {
+    opacity: 1;
+  }
+  .myc .jb-ring {
+    fill: none;
+  }
+  .myc .jb-now {
+    font-family: var(--f-mono);
+    font-size: 6.4px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-variation-settings: 'wdth' 85;
+    fill: var(--fg);
+    opacity: 0.55;
+  }
+  .myc[data-playing] .jb-now {
+    opacity: 1;
+  }
+  .myc .jb-btn {
+    cursor: pointer;
+    outline: none;
+  }
+  .myc .jb-btn-core {
+    fill: var(--c);
+    opacity: 0.55;
+    transition: opacity 0.2s;
+  }
+  .myc .jb-btn-mark {
+    pointer-events: none;
+    opacity: 0.8;
+  }
+  .myc .jb-btn:hover .jb-btn-core,
+  .myc .jb-btn:focus-visible .jb-btn-core,
+  .myc .jb-btn[aria-pressed='true'] .jb-btn-core {
+    opacity: 1;
+  }
+  .myc .jb-btn:focus-visible .jb-btn-core {
+    stroke: var(--fg);
+    stroke-width: 2;
+  }
+  .myc .jb-thread path {
+    fill: none;
+    stroke: var(--c);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1 2;
+    stroke-dashoffset: 1.5;
+  }
+  .myc .jb-thread.on path {
+    stroke-dashoffset: 0;
+  }
+  /* the silo that's playing spins its mark like a record */
+  .myc[data-playing='recording'] .colony[data-node='recording'] .node-mark,
+  .myc[data-playing='decamp'] .colony[data-node='decamp'] .node-mark,
+  .myc[data-playing='creators'] .colony[data-node='creators'] .node-mark,
+  .myc[data-playing='label'] .colony[data-node='label'] .node-mark {
+    animation: myc-spin 3.2s linear infinite;
+  }
+  @keyframes myc-spin {
+    to {
+      rotate: 360deg;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .myc .node-mark {
+      animation: none !important;
+    }
+  }
+
   /* project tips */
   .myc .tip {
     cursor: pointer;
@@ -317,6 +442,7 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
     mix-blend-mode: screen;
   }
   .myc.intro .web,
+  .myc.intro .jukebox,
   .myc.intro .node-label {
     opacity: 0;
   }
@@ -498,6 +624,13 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
     letter-spacing: normal;
     text-transform: none;
   }
+  /* the silos on the left of the drawing open their page on the left, so
+     the colony has the right side, and the other way round */
+  .myc .focus[data-pillar='recording'],
+  .myc .focus[data-pillar='creators'] {
+    right: auto;
+    left: -16px;
+  }
   .myc .focus[hidden] {
     display: none;
   }
@@ -520,9 +653,12 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   }
   /* phones: no room beside it, so the page sits under the zoomed colony */
   @media (max-width: 640px) {
-    .myc .focus {
+    .myc .focus,
+    .myc .focus[data-pillar='recording'],
+    .myc .focus[data-pillar='creators'] {
       position: relative;
       right: auto;
+      left: auto;
       width: auto;
       margin: 16px -16px -48px;
       scroll-margin-top: 56px;

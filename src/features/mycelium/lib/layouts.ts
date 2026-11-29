@@ -5,6 +5,7 @@ import { pillars } from '@shared/content/catalog';
 import { grow, type Network } from './grow';
 import { sandboxSlots } from './sandbox-art';
 import { siloSlots } from './silo-art';
+import { BUTTON_RING } from './jukebox-art';
 
 /** DeCamp's base: its node sits on Chicago on the map. */
 const CHICAGO: [number, number] = [41.8781, -87.6298];
@@ -34,6 +35,8 @@ export const drawings: Drawing[] = [
       // DeCamp sits on Chicago, its base, on the whole US map (the view zooms
       // to fit the map when DeCamp opens)
       maps: { decamp: { s: 0.75, center: CHICAGO } },
+      // in the open middle, between the four nodes
+      jukebox: { x: 492, y: 318, s: 0.82, ring: BUTTON_RING },
       art: { recording: { id: 'silo-art', s: 0.62, spots: siloSlots }, label: { id: 'sandbox-art', s: 1.15, spots: sandboxSlots } },
     }),
     ring: 120,
@@ -55,6 +58,8 @@ export const drawings: Drawing[] = [
       charW: 13.2,
       labels: 'stack',
       maps: { decamp: { s: 0.6, center: CHICAGO } },
+      // on the right, between DeCamp and Sandbox
+      jukebox: { x: 455, y: 700, s: 0.95, ring: BUTTON_RING },
       art: { recording: { id: 'silo-art', s: 0.72, spots: siloSlots }, label: { id: 'sandbox-art', s: 1.12, spots: sandboxSlots } },
     }),
     ring: 130,

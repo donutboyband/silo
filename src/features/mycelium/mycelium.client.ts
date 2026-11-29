@@ -8,6 +8,7 @@
 // zooming out pushes the homepage's, and the browser's Back and Forward move
 // between them without reloading.
 import { EASE, circle, onActivate, reduceMotion as reduce } from '@shared/lib/reveal';
+import { initJukebox } from './jukebox.client';
 
 export function initMycelium(root: HTMLElement) {
   const phone = matchMedia('(max-width: 640px)');
@@ -102,6 +103,9 @@ export function initMycelium(root: HTMLElement) {
         br.dataset.from = fromA ? 'a' : 'b';
         const to = fromA ? br.dataset.bName : br.dataset.aName;
         br.querySelector('.bridge-hit')!.setAttribute('aria-label', `Connected to ${to}: go there`);
+        // colour it from this end
+        const lines = br.querySelector('.bridge-lines')!;
+        lines.setAttribute('stroke', lines.getAttribute('stroke')!.replace(/-[ab]\)$/, `-${fromA ? 'a' : 'b'})`));
       }
       if (reduce.matches || !br.ownerSVGElement!.checkVisibility()) return;
       const paths = [...br.querySelectorAll<SVGPathElement>('.bridge-lines path')];
@@ -141,7 +145,7 @@ export function initMycelium(root: HTMLElement) {
   // Fade everything but the chosen colony (or bring it all back).
   // (.dimmed holds the faded opacity once the fade is done.)
   function fadeOthers(svg: SVGSVGElement, key: string | null, still = false) {
-    svg.querySelectorAll<SVGGElement>('.web, .colony').forEach((g) => {
+    svg.querySelectorAll<SVGGElement>('.web, .colony, .jukebox').forEach((g) => {
       const dim = key !== null && !(g.classList.contains('colony') && g.dataset.node === key);
       const was = g.classList.contains('dimmed');
       g.getAnimations().forEach((a) => a.cancel());
@@ -201,12 +205,19 @@ export function initMycelium(root: HTMLElement) {
     const [, , W0, H0] = fullBox.get(svg)!;
     const ratio = W0 / H0;
     const box = svg.querySelector<SVGGElement>(`.colony[data-node="${key}"]`)!.getBBox();
+    // The page sits on the right or the left (CSS), so the colony takes the
+    // other side.
     const r = svg.getBoundingClientRect();
-    const share = phone.matches ? 1 : Math.min(1, Math.max(0.3, (panel.getBoundingClientRect().left - r.left) / r.width));
+    const pr = panel.getBoundingClientRect();
+    const onLeft = pr.left + pr.width / 2 < r.left + r.width / 2;
+    const free = onLeft ? r.right - pr.right : pr.left - r.left;
+    const share = phone.matches ? 1 : Math.min(1, Math.max(0.3, free / r.width));
     const pad = 28;
     const vw = Math.max((box.width + 2 * pad) / share, (box.height + 2 * pad) * ratio, W0 * 0.42);
     const vh = vw / ratio;
-    tweenBox(svg, [box.x + box.width / 2 - (vw * share) / 2, box.y + box.height / 2 - vh / 2, vw, vh], still);
+    const cx = box.x + box.width / 2;
+    const x0 = !phone.matches && onLeft ? cx - vw * (1 - share / 2) : cx - (vw * share) / 2;
+    tweenBox(svg, [x0, box.y + box.height / 2 - vh / 2, vw, vh], still);
 
     // The page grows out of the node as a circle, like the About panel.
     if (switching && !still && !reduce.matches) {
@@ -296,6 +307,8 @@ export function initMycelium(root: HTMLElement) {
     else unfocus({ push: false });
     document.title = panel?.dataset.title ?? home.title;
   });
+
+  initJukebox(root);
 
   // Landed on a silo's own URL: it's already open in the HTML; zoom to it.
   if (root.dataset.focus) focusOn(root.dataset.focus, undefined, { still: true, push: false });

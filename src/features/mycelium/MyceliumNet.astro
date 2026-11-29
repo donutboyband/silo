@@ -2,7 +2,8 @@
 // One drawing of the homepage network (wide or tall), as plain SVG. No styles
 // of its own: Mycelium.astro styles it, so these hundreds of elements don't
 // each carry a scoping attribute.
-import { label, type PillarKey } from '@shared/content/catalog';
+import { label, pillars, type PillarKey } from '@shared/content/catalog';
+import { BUTTON_R, LABEL_R } from './lib/jukebox-art';
 import { startInRing, type Drawing } from './lib/layouts';
 
 type Props = Drawing & {
@@ -115,18 +116,27 @@ const { id, net, ring, open } = Astro.props;
         data-b-name={br.b.name}
         data-from={open === br.a.node ? 'a' : open === br.b.node ? 'b' : undefined}
       >
-        <linearGradient
-          id={`${id}-bridge-${i}`}
-          gradientUnits="userSpaceOnUse"
-          x1={br.a.x}
-          y1={br.a.y}
-          x2={br.b.x}
-          y2={br.b.y}
-        >
-          <stop class="bridge-stop" offset="0.35" data-pillar={br.a.node} />
-          <stop class="bridge-stop" offset="0.65" data-pillar={br.b.node} />
-        </linearGradient>
-        <g class="bridge-lines" stroke={`url(#${id}-bridge-${i})`} aria-hidden="true">
+        {/* One gradient per end: the thread starts in the open silo's colour
+            and turns into the other's within sight of it (the page panel
+            covers the far part of the drawing) */}
+        {(['a', 'b'] as const).map((end) => {
+          const [near, far] = end === 'a' ? [br.a, br.b] : [br.b, br.a];
+          const len = Math.hypot(far.x - near.x, far.y - near.y);
+          return (
+            <linearGradient
+              id={`${id}-bridge-${i}-${end}`}
+              gradientUnits="userSpaceOnUse"
+              x1={near.x}
+              y1={near.y}
+              x2={far.x}
+              y2={far.y}
+            >
+              <stop class="bridge-stop" offset={Math.min(0.3, 70 / len).toFixed(3)} data-pillar={near.node} />
+              <stop class="bridge-stop" offset={Math.min(0.65, 220 / len).toFixed(3)} data-pillar={far.node} />
+            </linearGradient>
+          );
+        })}
+        <g class="bridge-lines" stroke={`url(#${id}-bridge-${i}-${open === br.b.node ? 'b' : 'a'})`} aria-hidden="true">
           {br.lines.map((l) => (
             <path d={l.d} stroke-width={l.w} stroke-opacity={l.o} pathLength="1" data-delay={l.delay} data-dur={l.dur} />
           ))}
@@ -134,5 +144,73 @@ const { id, net, ring, open } = Astro.props;
         <path class="bridge-hit" d={br.hit} role="button" tabindex="0" aria-label={open === br.b.node ? `Connected to ${br.a.name}: go there` : `Connected to ${br.b.name}: go there`} />
       </g>
     ))
+  }
+
+  {/* the jukebox: pick a silo's music and a strand grows to its node */}
+  {
+    net.jukebox && (
+      <g class="jukebox" role="group" aria-label="Jukebox: play a silo's music">
+        {net.jukebox.threads.map((t) => (
+          <g class="jb-thread" data-for={t.key} data-pillar={t.key} aria-hidden="true">
+            {t.lines.map((l) => (
+              <path d={l.d} stroke-width={l.w} stroke-opacity={l.o} pathLength="1" data-delay={l.delay} data-dur={l.dur} />
+            ))}
+          </g>
+        ))}
+        <g transform={`translate(${net.jukebox.x} ${net.jukebox.y}) scale(${net.jukebox.s})`}>
+          {/* the record: spins while something plays */}
+          <g class="jb-disc">
+            <use class="jb-art" href="#jukebox-art" />
+            <circle class="jb-label" r={LABEL_R} />
+            {pillars.map((p) => (
+              <image
+                class="jb-label-mark"
+                data-for={p.key}
+                href={`/silo/marks/${p.key}.svg`}
+                x={-LABEL_R * 0.6}
+                y={-LABEL_R * 0.6}
+                width={LABEL_R * 1.2}
+                height={LABEL_R * 1.2}
+              />
+            ))}
+            {/* what's playing, printed round the label like a record's */}
+            <path id={`${id}-jb-ring`} class="jb-ring" d={`M0 ${LABEL_R + 6.5} a${LABEL_R + 6.5} ${LABEL_R + 6.5} 0 1 1 .01 0`} />
+            <text class="jb-now">
+              <textPath href={`#${id}-jb-ring`} startOffset="50%" text-anchor="middle">
+                Pick a silo · Pick a silo
+              </textPath>
+            </text>
+          </g>
+          {net.jukebox.buttons.map((b) => {
+            const p = pillars.find((q) => q.key === b.key)!;
+            return (
+              <g
+                class="jb-btn"
+                data-play={p.key}
+                data-pillar={p.key}
+                data-name={p.name}
+                data-title={p.music?.title}
+                data-src={p.music?.src}
+                transform={`translate(${b.x} ${b.y})`}
+                role="button"
+                tabindex="0"
+                aria-pressed="false"
+                aria-label={`Play ${p.name}`}
+              >
+                <circle class="jb-btn-core" r={BUTTON_R} />
+                <image
+                  class="jb-btn-mark"
+                  href={`/silo/marks/${p.key}.svg`}
+                  x={-BUTTON_R * 0.68}
+                  y={-BUTTON_R * 0.68}
+                  width={BUTTON_R * 1.36}
+                  height={BUTTON_R * 1.36}
+                />
+              </g>
+            );
+          })}
+        </g>
+      </g>
+    )
   }
 </svg>

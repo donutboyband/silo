@@ -63,6 +63,17 @@ export interface Bridge {
   hit: string;
 }
 
+/** The jukebox (a record), its silo buttons (round the rim, each on the side
+ * facing its node; relative to the record, before scaling), and a strand from
+ * each button to its node, grown when that silo's music is picked. */
+export interface Jukebox {
+  x: number;
+  y: number;
+  s: number;
+  buttons: { key: PillarKey; x: number; y: number }[];
+  threads: { key: PillarKey; lines: Line[] }[];
+}
+
 export interface Network {
   w: number;
   h: number;
@@ -71,6 +82,7 @@ export interface Network {
   web: Line[];
   nodes: Node[];
   bridges: Bridge[];
+  jukebox?: Jukebox;
 }
 
 export function rng(seed: number) {
@@ -118,6 +130,9 @@ export function grow(
      * at scale s. spots: where its projects sit in the drawing, in order
      * (relative to the node, before scaling), e.g. Sandbox's toys. */
     art?: Partial<Record<PillarKey, { id: string; s: number; spots?: Pt[] }>>;
+    /** the jukebox (a record): where it sits, its scale, and how far out
+     * (before scaling) the silo buttons sit round it */
+    jukebox?: { x: number; y: number; s: number; ring: number };
     /** per silo: a US map its places land on, at scale s, placed so the
      * node sits on `center` [lat, lon]. */
     maps?: Partial<Record<PillarKey, { s: number; center: [number, number] }>>;
@@ -492,5 +507,40 @@ export function grow(
     ),
   );
 
-  return { w, h, nodeR, web, nodes, bridges };
+  // ---------------------------------------------------------------- jukebox
+  let jukebox: Jukebox | undefined;
+  if (layout.jukebox) {
+    const jb = layout.jukebox;
+    // each button faces its node; buttons that would crowd are eased apart
+    const angs = nodes.map((nd) => Math.atan2(nd.y - jb.y, nd.x - jb.x));
+    const MIN = 0.85;
+    for (let pass = 0; pass < 40; pass++) {
+      for (let a = 0; a < angs.length; a++)
+        for (let b = a + 1; b < angs.length; b++) {
+          const d = wrap(angs[b] - angs[a]);
+          if (Math.abs(d) < MIN) {
+            const push = (MIN - Math.abs(d)) / 2 + 0.01;
+            angs[a] -= Math.sign(d || 1) * push;
+            angs[b] += Math.sign(d || 1) * push;
+          }
+        }
+    }
+    const buttons = nodes.map((nd, k) => ({ key: nd.key, x: r1(Math.cos(angs[k]) * jb.ring), y: r1(Math.sin(angs[k]) * jb.ring) }));
+    jukebox = {
+      x: jb.x,
+      y: jb.y,
+      s: jb.s,
+      buttons,
+      threads: nodes.map((nd, k) => {
+        const lines: Line[] = [];
+        const from = { x: jb.x + buttons[k].x * jb.s, y: jb.y + buttons[k].y * jb.s };
+        const avoid = nodes.filter((m) => m !== nd).map((m) => ({ x: m.x, y: m.y }));
+        avoid.push({ x: jb.x, y: jb.y });
+        strand(lines, from, { x: nd.x, y: nd.y }, false, 0, avoid, 1);
+        return { key: nd.key, lines };
+      }),
+    };
+  }
+
+  return { w, h, nodeR, web, nodes, bridges, jukebox };
 }

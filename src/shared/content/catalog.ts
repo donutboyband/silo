@@ -89,6 +89,9 @@ export interface Pillar {
   desc: string;
   /** Which accounts in `social` this silo's Instagram / X icons point to. */
   socialName: AccountName;
+  /** What the jukebox plays for this silo. Without a `src` it plays a
+   * placeholder loop made in the browser. */
+  music?: { title: string; artist?: string; src?: string };
   /** Optional page for the pillar itself, linked from inside the open silo. */
   url?: string;
   urlLabel?: string;
