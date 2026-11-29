@@ -38,7 +38,7 @@ const { id, net, ring, open } = Astro.props;
           )}
           <g class="hyphae" aria-hidden="true">
             {n.lines.map((h) => (
-              <path d={h.d} stroke-width={h.w} pathLength="1" data-delay={h.delay} data-dur={h.dur} />
+              <path d={h.d} stroke-width={h.w} stroke-opacity={h.o} pathLength="1" data-delay={h.delay} data-dur={h.dur} />
             ))}
           </g>
 
@@ -47,11 +47,12 @@ const { id, net, ring, open } = Astro.props;
               <g
                 class:list={['tip', { soon: t.soon }]}
                 transform={`translate(${t.x} ${t.y})`}
-                role="button"
+                role={t.url ? 'link' : 'button'}
                 tabindex="0"
-                aria-label={`${n.name}: ${t.name}${t.soon ? ', coming soon' : ''}`}
+                aria-label={`${n.name}: ${t.name}${t.soon ? ', coming soon' : t.url ? ', opens its website' : ''}`}
                 data-delay={t.delay}
                 data-name={t.name}
+                data-url={t.url}
               >
                 <circle class="tip-hit" r="16" />
                 <circle class="tip-dot" r="5" />
@@ -93,12 +94,45 @@ const { id, net, ring, open } = Astro.props;
                 height={net.nodeR * 1.28}
               />
             </g>
-            <text class="node-label" y={n.labelDy} text-anchor="middle">
+            <text class:list={['node-label', n.labelDy > 0 ? 'below' : 'above']} y={n.labelDy} text-anchor="middle">
               {n.name}
             </text>
           </g>
         </g>
       );
     })
+  }
+
+  {/* threads tying projects across silos (Linernotes and Willow): shown while
+      either end's silo is open, and a click goes to the other end */}
+  {
+    net.bridges.map((br, i) => (
+      <g
+        class:list={['bridge', { open: open === br.a.node || open === br.b.node }]}
+        data-a={br.a.node}
+        data-a-name={br.a.name}
+        data-b={br.b.node}
+        data-b-name={br.b.name}
+        data-from={open === br.a.node ? 'a' : open === br.b.node ? 'b' : undefined}
+      >
+        <linearGradient
+          id={`${id}-bridge-${i}`}
+          gradientUnits="userSpaceOnUse"
+          x1={br.a.x}
+          y1={br.a.y}
+          x2={br.b.x}
+          y2={br.b.y}
+        >
+          <stop class="bridge-stop" offset="0.35" data-pillar={br.a.node} />
+          <stop class="bridge-stop" offset="0.65" data-pillar={br.b.node} />
+        </linearGradient>
+        <g class="bridge-lines" stroke={`url(#${id}-bridge-${i})`} aria-hidden="true">
+          {br.lines.map((l) => (
+            <path d={l.d} stroke-width={l.w} stroke-opacity={l.o} pathLength="1" data-delay={l.delay} data-dur={l.dur} />
+          ))}
+        </g>
+        <path class="bridge-hit" d={br.hit} role="button" tabindex="0" aria-label={open === br.b.node ? `Connected to ${br.a.name}: go there` : `Connected to ${br.b.name}: go there`} />
+      </g>
+    ))
   }
 </svg>

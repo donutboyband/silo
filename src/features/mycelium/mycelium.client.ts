@@ -92,6 +92,32 @@ export function initMycelium(root: HTMLElement) {
         );
       });
     });
+
+    // Threads to projects in other silos grow out from this silo's end once
+    // its own strands are in, and lead to the other end.
+    root.querySelectorAll<SVGGElement>(`.bridge[data-a="${key}"], .bridge[data-b="${key}"]`).forEach((br) => {
+      const fromA = br.dataset.a === key;
+      br.classList.toggle('open', open);
+      if (open) {
+        br.dataset.from = fromA ? 'a' : 'b';
+        const to = fromA ? br.dataset.bName : br.dataset.aName;
+        br.querySelector('.bridge-hit')!.setAttribute('aria-label', `Connected to ${to}: go there`);
+      }
+      if (reduce.matches || !br.ownerSVGElement!.checkVisibility()) return;
+      const paths = [...br.querySelectorAll<SVGPathElement>('.bridge-lines path')];
+      const total = Math.max(...paths.map((p) => Number(p.dataset.delay) + Number(p.dataset.dur)));
+      paths.forEach((p) => {
+        const dur = Number(p.dataset.dur);
+        // drawn from whichever end is open
+        const delay = fromA ? Number(p.dataset.delay) : total - Number(p.dataset.delay) - dur;
+        p.animate(
+          { strokeDashoffset: open ? [fromA ? 1.5 : -1.5, 0] : [0, 1.5] },
+          open
+            ? { duration: dur, delay: 1300 + delay, easing: 'cubic-bezier(0.25, 0.6, 0.3, 1)', fill: 'backwards' }
+            : { duration: 300, easing: 'ease-in' },
+        );
+      });
+    });
   }
 
   // ---------- zoom ----------
@@ -234,9 +260,21 @@ export function initMycelium(root: HTMLElement) {
     // in focus: click to back out; otherwise: grow it and bring it into focus
     onActivate(node, () => (current === key ? unfocus() : focusOn(key)));
   });
+  // a thread to another silo's project: go to that project
+  root.querySelectorAll<SVGPathElement>('.bridge-hit').forEach((hit) => {
+    const br = hit.closest<SVGGElement>('.bridge')!;
+    onActivate(hit, () => {
+      const toA = br.dataset.from === 'b';
+      focusOn(toA ? br.dataset.a! : br.dataset.b!, toA ? br.dataset.aName : br.dataset.bName);
+    });
+  });
   root.querySelectorAll<SVGGElement>('.tip').forEach((tip) => {
     const col = tip.closest<SVGGElement>('.colony')!;
-    onActivate(tip, () => focusOn(col.dataset.node!, tip.dataset.name!));
+    // a project with its own website: the dot opens it (and its row lights up here)
+    onActivate(tip, () => {
+      if (tip.dataset.url) window.open(tip.dataset.url, '_blank', 'noopener');
+      focusOn(col.dataset.node!, tip.dataset.name!);
+    });
   });
   // Back is a link home, so it works without JS too.
   root.querySelectorAll<HTMLElement>('[data-focus-back]').forEach((b) =>

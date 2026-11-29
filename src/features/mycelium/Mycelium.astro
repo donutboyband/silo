@@ -26,7 +26,7 @@ const { focus } = Astro.props;
 // DeCamp's projects are places, so its roots grow onto a US map.
 const us = usPaths();
 // Lo-fi drawings behind other nodes (placed in lib/layouts.ts by id):
-// Silo Recording stands on a farm silo, Sandbox sits in a sandbox.
+// Silo Recording floats over three farm silos, Sandbox sits in a sandbox.
 const arts = [
   { id: 'silo-art', art: siloArt() },
   { id: 'sandbox-art', art: sandboxArt(pillars.find((p) => p.key === 'label')!.items) },
@@ -60,12 +60,12 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   <svg class="myc-defs" width="0" height="0" aria-hidden="true">
     <defs>
       <g id="usmap">
+        <path d={us.land} fill="currentColor" fill-opacity="0.03" stroke="none" />
         <path
-          d={us.nation}
+          d={us.outline}
           pathLength="1"
           vector-effect="non-scaling-stroke"
-          fill="currentColor"
-          fill-opacity="0.03"
+          fill="none"
           stroke="currentColor"
           stroke-width="1.2"
           stroke-opacity="0.6"
@@ -216,6 +216,48 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
     opacity: 1;
   }
 
+  /* threads between projects in different silos (Linernotes and Willow):
+     hidden until one end's silo opens, then they grow out from that end */
+  .myc .bridge {
+    visibility: hidden;
+  }
+  .myc .bridge.open {
+    visibility: visible;
+  }
+  .myc .bridge-stop {
+    stop-color: var(--c);
+  }
+  .myc .bridge-lines {
+    opacity: 0.8;
+    transition: opacity 0.2s;
+  }
+  .myc .bridge-lines path {
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 1 2;
+    stroke-dashoffset: 1.5;
+  }
+  .myc .bridge.open .bridge-lines path {
+    stroke-dashoffset: 0;
+  }
+  .myc .bridge-hit {
+    fill: none;
+    stroke: transparent;
+    stroke-width: 16;
+    pointer-events: stroke;
+    cursor: pointer;
+    outline: none;
+  }
+  .myc .bridge:has(.bridge-hit:hover) .bridge-lines,
+  .myc .bridge:has(.bridge-hit:focus-visible) .bridge-lines {
+    opacity: 1;
+  }
+  .myc .bridge-hit:focus-visible {
+    stroke: var(--fg);
+    stroke-opacity: 0.25;
+  }
+
   /* project tips */
   .myc .tip {
     cursor: pointer;
@@ -281,6 +323,54 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   .myc .node-label,
   .myc .web {
     transition: opacity 0.6s ease 0.9s;
+  }
+
+  /* An open node shrinks back a little so its colony has the room; its name
+     follows it in (by the 40% of the radius the disc gives up). */
+  .myc .node-body {
+    transition: transform 0.7s cubic-bezier(0.76, 0, 0.24, 1);
+  }
+  .myc .open .node-body {
+    transform: scale(0.6);
+  }
+  .myc .node-label {
+    transition:
+      opacity 0.6s ease 0.9s,
+      transform 0.7s cubic-bezier(0.76, 0, 0.24, 1);
+  }
+  .myc .wide .open .node-label.below {
+    transform: translateY(-16.8px);
+  }
+  .myc .wide .open .node-label.above {
+    transform: translateY(16.8px);
+  }
+  .myc .tall .open .node-label.below {
+    transform: translateY(-20.8px);
+  }
+  .myc .tall .open .node-label.above {
+    transform: translateY(20.8px);
+  }
+  /* DeCamp sits on Chicago on the whole US map, with Kalamazoo just next
+     door, so it shrinks further: to a big dot on the small phone map */
+  .myc .wide .open[data-node='decamp'] .node-body {
+    transform: scale(0.38);
+  }
+  .myc .wide .open[data-node='decamp'] .node-label.below {
+    transform: translateY(-26px);
+  }
+  .myc .tall .open[data-node='decamp'] .node-body {
+    transform: scale(0.25);
+  }
+  /* its name moves to the empty map west of Chicago, clear of the cities */
+  .myc .tall .open[data-node='decamp'] .node-label.below {
+    transform: translate(-82px, -83px);
+  }
+  /* Silo Recording's name goes above its node, clear of the three silos */
+  .myc .wide .open[data-node='recording'] .node-label.below {
+    transform: translateY(-118px);
+  }
+  .myc .tall .open[data-node='recording'] .node-label.below {
+    transform: translateY(-135px);
   }
   .myc .enter {
     all: unset;

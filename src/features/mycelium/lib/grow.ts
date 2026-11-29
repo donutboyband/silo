@@ -1,6 +1,6 @@
-// Draws the homepage network at build time, as roots: each node
-// grows a thick limb out to every project, forking finer toward the tips, over
-// fine grey rootlets that tie the four nodes together.
+// Draws the homepage network at build time, all of it as mycelium: a faint
+// web of forking hyphae around and between the four nodes, and, when a node
+// opens, a wandering strand out to each of its projects with hair-fine forks.
 //
 // A fixed seed means the same drawing on every build, so the page ships plain
 // SVG paths and no drawing code.
@@ -14,7 +14,7 @@ export interface Line {
   d: string;
   /** stroke width in viewBox units */
   w: number;
-  /** stroke opacity (web only) */
+  /** stroke opacity */
   o?: number;
   /** which silo's colour it takes (web only) */
   c?: PillarKey;
@@ -33,6 +33,8 @@ export interface Tip {
   name: string;
   /** what the label says, when it's shorter than the name (places on the phone map) */
   text?: string;
+  /** the project's own website, if it has one and is out: the dot opens it */
+  url?: string;
   soon?: boolean;
   delay: number;
 }
@@ -51,6 +53,16 @@ export interface Node {
   tips: Tip[];
 }
 
+/** A thread tying two projects in different silos together (catalog
+ * `links`). It shows while either silo is open; clicking it goes to the other. */
+export interface Bridge {
+  a: { node: PillarKey; name: string; x: number; y: number };
+  b: { node: PillarKey; name: string; x: number; y: number };
+  lines: Line[];
+  /** the main thread alone, for the click target */
+  hit: string;
+}
+
 export interface Network {
   w: number;
   h: number;
@@ -58,6 +70,7 @@ export interface Network {
   nodeR: number;
   web: Line[];
   nodes: Node[];
+  bridges: Bridge[];
 }
 
 export function rng(seed: number) {
@@ -74,7 +87,6 @@ export function rng(seed: number) {
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const P = (p: Pt) => `${r1(p.x)} ${r1(p.y)}`;
 const polar = (o: Pt, ang: number, d: number): Pt => ({ x: o.x + Math.cos(ang) * d, y: o.y + Math.sin(ang) * d });
-const curve = (a: Pt, c1: Pt, c2: Pt, b: Pt) => `M${P(a)} C${P(c1)} ${P(c2)} ${P(b)}`;
 
 /** Numbers for a path, as short as SVG allows: "0.5" -> ".5", no space before "-". */
 const pack = (ns: number[]) =>
@@ -89,15 +101,6 @@ export const poly = (pts: Pt[]) => {
   const steps = q.slice(1).flatMap((p, i) => [p.x - q[i].x, p.y - q[i].y]);
   return `M${pack([q[0].x, q[0].y])}l${pack(steps)}`;
 };
-
-/** A point on a cubic curve, for forking side branches off it. */
-function onCurve(a: Pt, c1: Pt, c2: Pt, b: Pt, t: number): Pt {
-  const u = 1 - t;
-  return {
-    x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x,
-    y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y,
-  };
-}
 
 export function grow(
   pillars: Pillar[],
@@ -115,8 +118,9 @@ export function grow(
      * at scale s. spots: where its projects sit in the drawing, in order
      * (relative to the node, before scaling), e.g. Sandbox's toys. */
     art?: Partial<Record<PillarKey, { id: string; s: number; spots?: Pt[] }>>;
-    /** per silo: a US map box (top-left corner and scale) its places land on */
-    maps?: Partial<Record<PillarKey, { x: number; y: number; s: number }>>;
+    /** per silo: a US map its places land on, at scale s, placed so the
+     * node sits on `center` [lat, lon]. */
+    maps?: Partial<Record<PillarKey, { s: number; center: [number, number] }>>;
   },
 ): Network {
   const rand = rng(layout.seed);
@@ -201,95 +205,119 @@ export function grow(
     }
   }
 
-  // ------------------------------------------------------- threads on a map
-  // Their own random stream, so the other silos' roots stay as they were.
+  // ---------------------------------------------------------------- strands
+  // A colony's threads look like the web: each project is reached by a hypha
+  // that wanders toward it, and hair-fine forks branch off it as it goes.
+  // Their own random stream, so the web stays as it was.
   const mrand = rng(layout.seed + 101);
+  const wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
 
-  /** A hypha from a node to a place on its map. A place still to come gets a
-   * perforated thread: short dashes, each its own subpath, so the draw-in
-   * (pathLength 1) still runs along it end to end. */
-  function mapThread(a: Pt, b: Pt, soon: boolean, delay: number, out: Line[], avoid: Pt[]) {
+  /** A line along `pts`, solid, or perforated (dashes of 5, gaps of 4, each
+   * its own subpath, so the draw-in still runs along it end to end). */
+  function trace(pts: Pt[], soon: boolean) {
+    if (!soon) return poly(pts);
+    let d = '';
+    let pos = 0;
+    let run: Pt[] = [];
+    for (let k = 0; k < pts.length - 1; k++) {
+      const p = pts[k];
+      const q = pts[k + 1];
+      const seg = Math.hypot(q.x - p.x, q.y - p.y);
+      let u = 0;
+      while (u < seg) {
+        const phase = pos % 9;
+        const on = phase < 5;
+        const step = Math.min(seg - u, on ? 5 - phase : 9 - phase);
+        const at = (v: number) => ({ x: p.x + ((q.x - p.x) * v) / seg, y: p.y + ((q.y - p.y) * v) / seg });
+        if (on) {
+          if (!run.length) run.push(at(u));
+          run.push(at(u + step));
+          if (phase + step >= 5 - 1e-6) {
+            d += poly(run);
+            run = [];
+          }
+        }
+        u += step;
+        pos += step;
+      }
+    }
+    if (run.length > 1) d += poly(run);
+    return d;
+  }
+
+  /** A fine fork: wanders off at `ang` and may fork again. */
+  function fork(out: Line[], from: Pt, ang: number, len: number, wd: number, op: number, depth: number, soon: boolean, delay: number) {
+    const pts: Pt[] = [from];
+    let p = from;
+    let a = ang;
+    for (let d = 0; d < len; d += 5) {
+      a += (mrand() - 0.5) * 0.35;
+      p = polar(p, a, 5);
+      pts.push(p);
+    }
+    if (pts.length < 3) return;
+    const dur = 250 + len * 7;
+    out.push({ d: trace(pts, soon), w: wd, o: op, delay, dur });
+    if (depth <= 0) return;
+    for (let k = 2; k < pts.length - 1; k += 2 + Math.floor(mrand() * 3)) {
+      if (mrand() < 0.5) {
+        const dir = Math.atan2(pts[k].y - pts[k - 1].y, pts[k].x - pts[k - 1].x);
+        const side = (mrand() < 0.5 ? -1 : 1) * (0.45 + mrand() * 0.4);
+        fork(out, pts[k], dir + side, len * (0.35 + mrand() * 0.25), wd * 0.75, op * 0.85, depth - 1, soon, delay + (k / pts.length) * dur);
+      }
+    }
+  }
+
+  /** The strand from `a` to a project at `b`: a wandering walk of short
+   * steps that steers in toward it, forking as it goes. A few walks are tried
+   * and the one that keeps clearest of `avoid` (other dots, names) is kept.
+   * Perforated for a project still to come. Returns how long it takes. */
+  function strand(out: Line[], a: Pt, b: Pt, soon: boolean, delay: number, avoid: Pt[], hairs = 1) {
     const len = Math.hypot(b.x - a.x, b.y - a.y);
-    const nx = -(b.y - a.y) / len;
-    const ny = (b.x - a.x) / len;
-    // bow to whichever side keeps it clear of the other places and their names
-    const size = 8 + len * 0.09 + mrand() * 6;
-    const clearance = (sign: number) => {
+    const n = Math.max(6, Math.round(len / 5));
+    const walk = () => {
+      let p = a;
+      let g = Math.atan2(b.y - a.y, b.x - a.x) + (mrand() - 0.5) * 0.9;
+      const pts: Pt[] = [a];
+      for (let k = 1; k <= n; k++) {
+        const want = Math.atan2(b.y - p.y, b.x - p.x);
+        g += wrap(want - g) * (0.08 + 0.5 * (k / n) ** 2) + (mrand() - 0.5) * 0.6;
+        p = polar(p, g, len / n);
+        pts.push(p);
+      }
+      // land exactly on the project: spread the miss along the walk
+      const ex = b.x - p.x;
+      const ey = b.y - p.y;
+      return pts.map((q, k) => ({ x: q.x + (ex * k) / n, y: q.y + (ey * k) / n }));
+    };
+    const clearance = (pts: Pt[]) => {
       let worst = Infinity;
-      for (let t = 0.1; t < 0.95; t += 0.05) {
-        const sway = Math.sin(t * Math.PI) * size * sign;
-        const p = { x: a.x + (b.x - a.x) * t + nx * sway, y: a.y + (b.y - a.y) * t + ny * sway };
+      for (const p of pts) {
+        if (Math.hypot(p.x - a.x, p.y - a.y) < 14 || Math.hypot(p.x - b.x, p.y - b.y) < 14) continue;
         for (const q of avoid) worst = Math.min(worst, Math.hypot(p.x - q.x, p.y - q.y));
       }
       return worst;
     };
-    const bend = clearance(1) >= clearance(-1) ? size : -size;
-    const pts: Pt[] = [];
-    const n = Math.max(4, Math.round(len / 5));
-    let off = 0;
-    for (let s = 0; s <= n; s++) {
-      const t = s / n;
-      off = off * 0.8 + (mrand() - 0.5) * 2.2;
-      // pinned at both ends, wandering in between
-      const sway = Math.sin(t * Math.PI) * (bend + off * 2.5);
-      pts.push({ x: a.x + (b.x - a.x) * t + nx * sway, y: a.y + (b.y - a.y) * t + ny * sway });
+    let pts = walk();
+    let best = clearance(pts);
+    for (let t = 0; t < 7; t++) {
+      const c = walk();
+      const cl = clearance(c);
+      if (cl > best) [pts, best] = [c, cl];
     }
-    const dur = 600 + len * 1.6;
+    const dur = 500 + len * 2;
+    out.push({ d: trace(pts, soon), w: 1.2, o: soon ? 0.85 : 0.95, delay, dur });
 
-    if (soon) {
-      // dashes of 5 with gaps of 4, measured along the thread
-      let d = '';
-      let pos = 0;
-      let run: Pt[] = [];
-      for (let k = 0; k < pts.length - 1; k++) {
-        const p = pts[k];
-        const q = pts[k + 1];
-        const seg = Math.hypot(q.x - p.x, q.y - p.y);
-        let u = 0;
-        while (u < seg) {
-          const phase = pos % 9;
-          const on = phase < 5;
-          const step = Math.min(seg - u, on ? 5 - phase : 9 - phase);
-          const from = { x: p.x + ((q.x - p.x) * u) / seg, y: p.y + ((q.y - p.y) * u) / seg };
-          const to = { x: p.x + ((q.x - p.x) * (u + step)) / seg, y: p.y + ((q.y - p.y) * (u + step)) / seg };
-          if (on) {
-            if (!run.length) run.push(from);
-            run.push(to);
-            if (phase + step >= 5 - 1e-6) {
-              d += poly(run);
-              run = [];
-            }
-          }
-          u += step;
-          pos += step;
-        }
+    // hair-fine forks off the strand, kept short so they don't reach the names
+    const reach = Math.min(40, Math.max(12, len * 0.22));
+    for (let k = 3; k < pts.length - 3; k += 3 + Math.floor(mrand() * 4)) {
+      if (mrand() < 0.55) {
+        const dir = Math.atan2(pts[k + 1].y - pts[k].y, pts[k + 1].x - pts[k].x);
+        const side = (mrand() < 0.5 ? -1 : 1) * (0.45 + mrand() * 0.4);
+        fork(out, pts[k], dir + side, reach * (0.5 + mrand() * 0.5), 0.6, 0.6, hairs, soon, delay + (k / pts.length) * dur);
       }
-      if (run.length > 1) d += poly(run);
-      out.push({ d, w: 1.4, delay, dur });
-      return;
     }
-
-    out.push({ d: poly(pts), w: 1.8, delay, dur });
-    // a few fine hairs off the thread, forking once
-    const hair = (from: Pt, ang: number, l: number, wd: number, depth: number, at: number) => {
-      const h: Pt[] = [from];
-      let p = from;
-      let g = ang;
-      for (let s = 0; s < l; s += 4) {
-        g += (mrand() - 0.5) * 0.4;
-        p = polar(p, g, 4);
-        h.push(p);
-      }
-      out.push({ d: poly(h), w: wd, delay: at, dur: 300 + l * 6 });
-      if (depth > 0 && h.length > 4) {
-        const k = 2 + Math.floor(mrand() * (h.length - 3));
-        hair(h[k], g + (mrand() < 0.5 ? -1 : 1) * (0.5 + mrand() * 0.4), l * 0.5, wd * 0.7, depth - 1, at + 120);
-      }
-    };
-    for (let k = 4; k < pts.length - 3; k += 5 + Math.floor(mrand() * 5)) {
-      const dir = Math.atan2(pts[k + 1].y - pts[k].y, pts[k + 1].x - pts[k].x);
-      hair(pts[k], dir + (mrand() < 0.5 ? -1 : 1) * (0.5 + mrand() * 0.5), 10 + mrand() * 14, 0.7, 1, delay + (k / pts.length) * dur);
-    }
+    return dur;
   }
 
   // ---------------------------------------------------------------- the nodes
@@ -298,8 +326,7 @@ export function grow(
     const out = Math.atan2(o.y - center.y, o.x - center.x);
     const lines: Line[] = [];
     const tips: Tip[] = [];
-    // map threads wait until the labels are placed, so they can steer round them
-    const threads: { pt: Pt; soon: boolean; delay: number }[] = [];
+    const threads: { pt: Pt; soon: boolean; name: string; via?: string }[] = [];
     const n = p.items.length;
     const spread = Math.min(2.4, 0.72 * n);
     const DRAW = 900;
@@ -308,6 +335,9 @@ export function grow(
     const box = layout.maps?.[p.key];
     const art = layout.art?.[p.key];
     const lag = box || art ? 350 : 0;
+    // the map moves so its centre (DeCamp: Chicago) lands on the node
+    const home = box ? placeOnMap(box.center) : { x: 0, y: 0 };
+    const onMap = (m: Pt) => ({ x: o.x + (m.x - home.x) * box!.s, y: o.y + (m.y - home.y) * box!.s });
 
     // where each project sits: on the map at its real spot, on its spot in
     // the drawing (a toy in the sandbox), or fanned outward
@@ -326,7 +356,7 @@ export function grow(
       }
       if (box && it.at) {
         const m = placeOnMap(it.at);
-        const pt = { x: box.x + m.x * box.s, y: box.y + m.y * box.s };
+        const pt = onMap(m);
         const side = it.labelSide ?? 'right';
         const sideOk = !stack && (side === 'left' || side === 'right');
         return {
@@ -350,35 +380,9 @@ export function grow(
       return { it, ang, pt: { x, y: raw.y }, right, left, above: undefined as boolean | undefined };
     });
 
-    {
-      // roots: a thick limb to each project, forking finer as it goes
-      const limb = (a: Pt, b: Pt, wd: number, delay: number, depth: number) => {
-        const ang = Math.atan2(b.y - a.y, b.x - a.x);
-        const d = Math.hypot(b.x - a.x, b.y - a.y);
-        const c1 = polar(a, ang + (rand() - 0.5) * 0.5, d * 0.35);
-        const c2 = polar(a, ang + (rand() - 0.5) * 0.3, d * 0.7);
-        lines.push({ d: curve(a, c1, c2, b), w: wd, delay, dur: 420 + depth * 120 });
-        if (depth <= 0) return;
-        const forks = 2 + Math.floor(rand() * 2);
-        for (let k = 0; k < forks; k++) {
-          const t = 0.3 + rand() * 0.55;
-          const from = onCurve(a, c1, c2, b, t);
-          const fa = ang + (rand() < 0.5 ? -1 : 1) * (0.35 + rand() * 0.55);
-          const end = polar(from, fa, d * (0.25 + rand() * 0.25));
-          if (inside(end)) limb(from, end, wd * 0.55, delay + t * (420 + depth * 120), depth - 1);
-        }
-      };
-      // Places on a map get one hypha each, wandering like the web: solid with
-      // a few fine hairs where we've been, perforated where we're going next.
-      // Toys in a drawing get one gentle unforked root.
-      tipPts.forEach(({ pt, it }, k) =>
-        box
-          ? threads.push({ pt, soon: !!it.soon, delay: lag + k * 80 })
-          : art?.spots?.[k]
-            ? limb(o, pt, 2.4, lag + k * 80, 0)
-            : limb(o, pt, 3.2, lag + k * 80, 2),
-      );
-    }
+    // Every project gets a strand, drawn once the labels are placed so it can
+    // steer round them; a place can grow on from another place (`via`).
+    tipPts.forEach(({ pt, it }) => threads.push({ pt, soon: !!it.soon, name: it.name, via: it.via }));
 
     tipPts.forEach(({ it, ang, pt, right, left, above }, k) => {
       const up = above ?? Math.sin(ang) <= 0;
@@ -396,6 +400,7 @@ export function grow(
         anchor: right ? 'start' : left ? 'end' : 'middle',
         name: it.name,
         text: text === it.name ? undefined : text,
+        url: !it.soon && it.url?.startsWith('http') ? it.url : undefined,
         soon: it.soon,
         delay: lag + DRAW - 100 + k * 80,
       });
@@ -425,16 +430,26 @@ export function grow(
       });
     }
 
-    // Each map thread steers clear of every dot but its own, and every name.
+    // Each strand steers clear of every dot but its own, and every name.
     const nameAt = (t: Tip) => {
       const lw = labelW(t.text ?? t.name);
       const l = t.anchor === 'start' ? t.x + t.lx : t.anchor === 'end' ? t.x + t.lx - lw : t.x + t.lx - lw / 2;
       const y = t.y + t.ly - 6;
       return [0.1, 0.5, 0.9].map((f) => ({ x: l + lw * f, y }));
     };
-    threads.forEach(({ pt, soon, delay }) => {
-      const avoid = tips.flatMap((t) => [...(t.x === r1(pt.x) && t.y === r1(pt.y) ? [] : [{ x: t.x, y: t.y }]), ...nameAt(t)]);
-      mapThread(o, pt, soon, delay, lines, avoid);
+    // Strands from the node first, then the ones that grow on from a place,
+    // each starting once the thread it grows out of has arrived.
+    const reached = new Map<string, { pt: Pt; at: number }>();
+    [...threads.filter((t) => !t.via), ...threads.filter((t) => t.via)].forEach(({ pt, soon, name, via }) => {
+      const from = via ? reached.get(via) : undefined;
+      const a = from?.pt ?? o;
+      const delay = from ? from.at : lag + reached.size * 80;
+      const own = (t: Tip) => t.name === name || (from && t.name === via);
+      const avoid = tips.flatMap((t) => [...(own(t) ? [] : [{ x: t.x, y: t.y }]), ...nameAt(t)]);
+      const at = delay + strand(lines, a, pt, soon, delay, avoid, art?.spots ? 0 : 1);
+      reached.set(name, { pt, at });
+      const tip = tips.find((t) => t.name === name);
+      if (tip) tip.delay = at - 150;
     });
 
     return {
@@ -443,11 +458,39 @@ export function grow(
       x: o.x,
       y: o.y,
       labelDy: labelDyFor(o),
-      backdrop: box ? { id: 'usmap', ...box } : art ? { id: art.id, x: o.x, y: o.y, s: art.s } : undefined,
+      backdrop: box
+        ? { id: 'usmap', x: r1(o.x - home.x * box.s), y: r1(o.y - home.y * box.s), s: box.s }
+        : art ? { id: art.id, x: o.x, y: o.y, s: art.s } : undefined,
       lines,
       tips,
     };
   });
 
-  return { w, h, nodeR, web, nodes };
+  // ---------------------------------------------------------------- bridges
+  // Projects tied across silos get one long strand between their dots,
+  // steering round the nodes and every other dot on the way.
+  const bridges: Bridge[] = [];
+  const tipAt = (name: string) => {
+    for (const nd of nodes) {
+      const t = nd.tips.find((t) => t.name === name);
+      if (t) return { node: nd.key, name, x: t.x, y: t.y };
+    }
+  };
+  pillars.forEach((p) =>
+    p.items.forEach((it) =>
+      it.links?.forEach((other) => {
+        const a = tipAt(it.name);
+        const b = tipAt(other);
+        if (!a || !b || a.node === b.node) return;
+        const avoid = [...nodes.map((n) => ({ x: n.x, y: n.y })), ...nodes.flatMap((n) => n.tips.map((t) => ({ x: t.x, y: t.y })))];
+        const lines: Line[] = [];
+        strand(lines, a, b, false, 0, avoid, 1);
+        // a little quieter than a silo's own strands
+        lines.forEach((l) => (l.o = (l.o ?? 1) * 0.8));
+        bridges.push({ a, b, lines, hit: lines[0].d });
+      }),
+    ),
+  );
+
+  return { w, h, nodeR, web, nodes, bridges };
 }
