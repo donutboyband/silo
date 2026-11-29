@@ -31,6 +31,8 @@ export interface Tip {
   ly: number;
   anchor: 'start' | 'end' | 'middle';
   name: string;
+  /** what the label says, when it's shorter than the name (places on the phone map) */
+  text?: string;
   soon?: boolean;
   delay: number;
 }
@@ -199,12 +201,105 @@ export function grow(
     }
   }
 
+  // ------------------------------------------------------- threads on a map
+  // Their own random stream, so the other silos' roots stay as they were.
+  const mrand = rng(layout.seed + 101);
+
+  /** A hypha from a node to a place on its map. A place still to come gets a
+   * perforated thread: short dashes, each its own subpath, so the draw-in
+   * (pathLength 1) still runs along it end to end. */
+  function mapThread(a: Pt, b: Pt, soon: boolean, delay: number, out: Line[], avoid: Pt[]) {
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const nx = -(b.y - a.y) / len;
+    const ny = (b.x - a.x) / len;
+    // bow to whichever side keeps it clear of the other places and their names
+    const size = 8 + len * 0.09 + mrand() * 6;
+    const clearance = (sign: number) => {
+      let worst = Infinity;
+      for (let t = 0.1; t < 0.95; t += 0.05) {
+        const sway = Math.sin(t * Math.PI) * size * sign;
+        const p = { x: a.x + (b.x - a.x) * t + nx * sway, y: a.y + (b.y - a.y) * t + ny * sway };
+        for (const q of avoid) worst = Math.min(worst, Math.hypot(p.x - q.x, p.y - q.y));
+      }
+      return worst;
+    };
+    const bend = clearance(1) >= clearance(-1) ? size : -size;
+    const pts: Pt[] = [];
+    const n = Math.max(4, Math.round(len / 5));
+    let off = 0;
+    for (let s = 0; s <= n; s++) {
+      const t = s / n;
+      off = off * 0.8 + (mrand() - 0.5) * 2.2;
+      // pinned at both ends, wandering in between
+      const sway = Math.sin(t * Math.PI) * (bend + off * 2.5);
+      pts.push({ x: a.x + (b.x - a.x) * t + nx * sway, y: a.y + (b.y - a.y) * t + ny * sway });
+    }
+    const dur = 600 + len * 1.6;
+
+    if (soon) {
+      // dashes of 5 with gaps of 4, measured along the thread
+      let d = '';
+      let pos = 0;
+      let run: Pt[] = [];
+      for (let k = 0; k < pts.length - 1; k++) {
+        const p = pts[k];
+        const q = pts[k + 1];
+        const seg = Math.hypot(q.x - p.x, q.y - p.y);
+        let u = 0;
+        while (u < seg) {
+          const phase = pos % 9;
+          const on = phase < 5;
+          const step = Math.min(seg - u, on ? 5 - phase : 9 - phase);
+          const from = { x: p.x + ((q.x - p.x) * u) / seg, y: p.y + ((q.y - p.y) * u) / seg };
+          const to = { x: p.x + ((q.x - p.x) * (u + step)) / seg, y: p.y + ((q.y - p.y) * (u + step)) / seg };
+          if (on) {
+            if (!run.length) run.push(from);
+            run.push(to);
+            if (phase + step >= 5 - 1e-6) {
+              d += poly(run);
+              run = [];
+            }
+          }
+          u += step;
+          pos += step;
+        }
+      }
+      if (run.length > 1) d += poly(run);
+      out.push({ d, w: 1.4, delay, dur });
+      return;
+    }
+
+    out.push({ d: poly(pts), w: 1.8, delay, dur });
+    // a few fine hairs off the thread, forking once
+    const hair = (from: Pt, ang: number, l: number, wd: number, depth: number, at: number) => {
+      const h: Pt[] = [from];
+      let p = from;
+      let g = ang;
+      for (let s = 0; s < l; s += 4) {
+        g += (mrand() - 0.5) * 0.4;
+        p = polar(p, g, 4);
+        h.push(p);
+      }
+      out.push({ d: poly(h), w: wd, delay: at, dur: 300 + l * 6 });
+      if (depth > 0 && h.length > 4) {
+        const k = 2 + Math.floor(mrand() * (h.length - 3));
+        hair(h[k], g + (mrand() < 0.5 ? -1 : 1) * (0.5 + mrand() * 0.4), l * 0.5, wd * 0.7, depth - 1, at + 120);
+      }
+    };
+    for (let k = 4; k < pts.length - 3; k += 5 + Math.floor(mrand() * 5)) {
+      const dir = Math.atan2(pts[k + 1].y - pts[k].y, pts[k + 1].x - pts[k].x);
+      hair(pts[k], dir + (mrand() < 0.5 ? -1 : 1) * (0.5 + mrand() * 0.5), 10 + mrand() * 14, 0.7, 1, delay + (k / pts.length) * dur);
+    }
+  }
+
   // ---------------------------------------------------------------- the nodes
   const nodes: Node[] = pillars.map((p, i) => {
     const o = at[i];
     const out = Math.atan2(o.y - center.y, o.x - center.x);
     const lines: Line[] = [];
     const tips: Tip[] = [];
+    // map threads wait until the labels are placed, so they can steer round them
+    const threads: { pt: Pt; soon: boolean; delay: number }[] = [];
     const n = p.items.length;
     const spread = Math.min(2.4, 0.72 * n);
     const DRAW = 900;
@@ -240,7 +335,7 @@ export function grow(
           pt,
           right: sideOk && side === 'right',
           left: sideOk && side === 'left',
-          above: side === 'above' || (stack && side !== 'below'),
+          above: stack ? it.labelSideTall !== 'below' : side === 'above',
         };
       }
       const t = n === 1 ? 0 : k / (n - 1) - 0.5;
@@ -273,11 +368,12 @@ export function grow(
           if (inside(end)) limb(from, end, wd * 0.55, delay + t * (420 + depth * 120), depth - 1);
         }
       };
-      // Places on a map get one plain straight line each, and toys in a
-      // drawing one gentle unforked root: the backdrop is busy enough.
-      tipPts.forEach(({ pt }, k) =>
+      // Places on a map get one hypha each, wandering like the web: solid with
+      // a few fine hairs where we've been, perforated where we're going next.
+      // Toys in a drawing get one gentle unforked root.
+      tipPts.forEach(({ pt, it }, k) =>
         box
-          ? lines.push({ d: `M${P(o)} L${P(pt)}`, w: 2, delay: lag + k * 80, dur: 700 })
+          ? threads.push({ pt, soon: !!it.soon, delay: lag + k * 80 })
           : art?.spots?.[k]
             ? limb(o, pt, 2.4, lag + k * 80, 0)
             : limb(o, pt, 3.2, lag + k * 80, 2),
@@ -286,9 +382,12 @@ export function grow(
 
     tipPts.forEach(({ it, ang, pt, right, left, above }, k) => {
       const up = above ?? Math.sin(ang) <= 0;
+      // the phone map is small: places drop their state there ("Kalamazoo")
+      const text = stack && box && it.at ? it.name.split(',')[0] : it.name;
       // a centred label that would run off the drawing slides back in
-      const half = labelW(it.name) / 2;
-      const slide = right || left ? 0 : Math.min(w - 4 - half - pt.x, Math.max(4 + half - pt.x, 0));
+      const half = labelW(text) / 2;
+      const nudge = stack ? (it.labelNudgeTall ?? 0) : 0;
+      const slide = right || left ? 0 : Math.min(w - 4 - half - pt.x, Math.max(4 + half - pt.x - nudge, nudge));
       tips.push({
         x: r1(pt.x),
         y: r1(pt.y),
@@ -296,6 +395,7 @@ export function grow(
         ly: right || left ? 5 : up ? (stack ? -16 : -14) : stack ? 32 : 24,
         anchor: right ? 'start' : left ? 'end' : 'middle',
         name: it.name,
+        text: text === it.name ? undefined : text,
         soon: it.soon,
         delay: lag + DRAW - 100 + k * 80,
       });
@@ -304,7 +404,7 @@ export function grow(
     // stacked labels can collide; flip a clashing one to the other side of its dot
     if (stack) {
       const box = (t: Tip) => {
-        const lw = labelW(t.name);
+        const lw = labelW(t.text ?? t.name);
         return { l: t.x - lw / 2, r: t.x + lw / 2, t: t.y + t.ly - 20, b: t.y + t.ly + 6 };
       };
       const clash = (a: Tip, b: Tip) => {
@@ -324,6 +424,18 @@ export function grow(
         if (hitsNode(t) || tips.slice(0, k).some((u) => clash(t, u))) t.ly = t.ly > 0 ? -16 : 32;
       });
     }
+
+    // Each map thread steers clear of every dot but its own, and every name.
+    const nameAt = (t: Tip) => {
+      const lw = labelW(t.text ?? t.name);
+      const l = t.anchor === 'start' ? t.x + t.lx : t.anchor === 'end' ? t.x + t.lx - lw : t.x + t.lx - lw / 2;
+      const y = t.y + t.ly - 6;
+      return [0.1, 0.5, 0.9].map((f) => ({ x: l + lw * f, y }));
+    };
+    threads.forEach(({ pt, soon, delay }) => {
+      const avoid = tips.flatMap((t) => [...(t.x === r1(pt.x) && t.y === r1(pt.y) ? [] : [{ x: t.x, y: t.y }]), ...nameAt(t)]);
+      mapThread(o, pt, soon, delay, lines, avoid);
+    });
 
     return {
       key: p.key,

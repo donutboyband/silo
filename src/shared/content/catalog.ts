@@ -71,6 +71,10 @@ export interface Item {
   toy?: 'house' | 'record';
   /** Which side of its dot the map label sits on (default right). */
   labelSide?: 'left' | 'right' | 'above' | 'below';
+  /** The same on the narrow (phone) drawing, where labels go above or below (default above). */
+  labelSideTall?: 'above' | 'below';
+  /** On the phone drawing, shift a centred label sideways by this much. */
+  labelNudgeTall?: number;
 }
 
 export interface Pillar {
@@ -125,8 +129,28 @@ export const pillars: Pillar[] = [
         name: 'Kalamazoo, MI',
         at: [42.2917, -85.5872],
         labelSide: 'right',
+        labelNudgeTall: -45,
         desc: 'Issue 0.1, 2026. DeCamp is a traveling music collective: twice a year we rent a house somewhere with a sound, set up a mobile studio, and write and record a four-song EP in a week. Each issue is a limited vinyl pressing plus a print zine about the city, its studios, venues and the people making music there.',
         url: 'https://decamp.co',
+      },
+      {
+        no: '01',
+        year: '2027',
+        name: 'Asheville, NC',
+        at: [35.5951, -82.5515],
+        labelSide: 'left',
+        labelSideTall: 'below',
+        desc: 'Issue 01, 2027. The next DeCamp residency: a week in Asheville, a four-song EP recorded on location, and a zine on the city’s music.',
+        soon: true,
+      },
+      {
+        no: '02',
+        year: '2028',
+        name: 'Catskill, NY',
+        at: [42.2173, -73.8646],
+        labelSide: 'above',
+        desc: 'Issue 02, 2028. A week in the Catskills, a four-song EP recorded on location, and a zine on the place and its music.',
+        soon: true,
       },
     ],
   },
