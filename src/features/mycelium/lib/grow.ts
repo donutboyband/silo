@@ -128,14 +128,19 @@ export function grow(
     labels?: 'side' | 'stack';
     /** per silo: a drawing (by its id in Mycelium.astro) centred on the node,
      * at scale s. spots: where its projects sit in the drawing, in order
+     * (a spot's `drop`: how far below it, in the drawing's units, its name
+     * hangs, e.g. clear of the silo it sits in the middle of)
      * (relative to the node, before scaling), e.g. Sandbox's toys. */
-    art?: Partial<Record<PillarKey, { id: string; s: number; spots?: Pt[] }>>;
+    art?: Partial<Record<PillarKey, { id: string; s: number; spots?: (Pt & { drop?: number })[] }>>;
     /** the jukebox (a record): where it sits, its scale, and how far out
      * (before scaling) the silo buttons sit round it */
     jukebox?: { x: number; y: number; s: number; ring: number };
     /** per silo: a US map its places land on, at scale s, placed so the
      * node sits on `center` [lat, lon]. */
     maps?: Partial<Record<PillarKey, { s: number; center: [number, number] }>>;
+    /** per silo: its hyphae grow up into a weeping tree (Platforms: a
+     * willow), at scale s, its projects at the ends of two limbs */
+    tree?: Partial<Record<PillarKey, { s: number }>>;
   },
 ): Network {
   const rand = rng(layout.seed);
@@ -335,6 +340,78 @@ export function grow(
     return dur;
   }
 
+  // ---------------------------------------------------------------- the willow
+  // A colony that grows as a tree (Platforms): its hyphae rise from the node
+  // as a trunk, split into limbs that fan up and out, split again and again
+  // into finer threads, and the finest fall back down, weeping. The same
+  // wandering steps, forks and draw-in as every other strand; nothing is
+  // drawn but mycelium. Its own random stream, so nothing else changes.
+  function willow(out: Line[], o: Pt, s: number, start: number) {
+    const tr = rng(layout.seed + 303);
+    const LIMBS = 6;
+    /** where each limb ends and when it gets there: projects sit here */
+    const ends: { pt: Pt; at: number }[] = [];
+
+    /** a thread from `from` heading `ang`; `droop` pulls it down as it goes */
+    function walk(from: Pt, ang: number, len: number, wobble: number, droop: number) {
+      const pts: Pt[] = [from];
+      let p = from;
+      let a = ang;
+      for (let d = 0; d < len; d += 5) {
+        a += (tr() - 0.5) * wobble;
+        a += wrap(Math.PI / 2 - a) * droop * (d / len);
+        p = polar(p, a, 5);
+        pts.push(p);
+      }
+      const last = pts.length > 1 ? Math.atan2(p.y - pts[pts.length - 2].y, p.x - pts[pts.length - 2].x) : ang;
+      return { pts, end: p, ang: last };
+    }
+
+    // depth 3: limbs, 2: branches, 1: twigs, 0: the hanging strands
+    const WIDTH = [0.5, 0.75, 1.05, 1.5];
+    const OPAC = [0.55, 0.7, 0.85, 0.95];
+    const DROOP = [0.36, 0.08, 0.04, 0.015];
+    function branch(from: Pt, ang: number, len: number, depth: number, delay: number, limb: number) {
+      const { pts, end, ang: a } = walk(from, ang, len, depth ? 0.26 : 0.2, DROOP[depth]);
+      const dur = 220 + len * 5;
+      out.push({ d: poly(pts), w: WIDTH[depth], o: OPAC[depth], delay, dur });
+      if (depth === 3) ends[limb] = { pt: end, at: delay + dur };
+      // hair-fine forks off the thicker threads, like every strand
+      if (depth >= 2 || (depth === 1 && tr() < 0.5)) {
+        for (let k = 4; k < pts.length - 2; k += 4 + Math.floor(tr() * 4)) {
+          if (tr() < 0.5) continue;
+          const dir = Math.atan2(pts[k].y - pts[k - 1].y, pts[k].x - pts[k - 1].x);
+          const side = (tr() < 0.5 ? -1 : 1) * (0.5 + tr() * 0.4);
+          const hair = walk(pts[k], dir + side, (8 + tr() * 10) * s, 0.3, 0.2);
+          out.push({ d: poly(hair.pts), w: 0.45, o: 0.5, delay: delay + (k / pts.length) * dur, dur: 300 });
+        }
+      }
+      if (depth === 0) return;
+      // not every twig weeps, and those that do let down one or two strands
+      const kids = depth === 3 ? 2 + Math.floor(tr() * 2) : depth === 1 ? Math.floor(tr() * 2.6) : tr() < 0.4 ? 3 : 2;
+      for (let k = 0; k < kids; k++) {
+        const spread = (k - (kids - 1) / 2) * (0.35 + tr() * 0.4) + (tr() - 0.5) * 0.3;
+        // the hanging strands are long: a willow's curtain
+        const next = depth === 1 ? len * (0.9 + tr() * 2) : len * (0.55 + tr() * 0.35);
+        branch(end, a + spread, next, depth - 1, delay + dur, limb);
+      }
+    }
+
+    // the trunk: straight up out of the node, a little lean, thickest of all
+    const tLen = (52 + tr() * 14) * s;
+    const trunk = walk(polar(o, -Math.PI / 2, nodeR * 0.55), -Math.PI / 2 + (tr() - 0.5) * 0.25, tLen, 0.14, 0);
+    const tDur = 250 + tLen * 5;
+    out.push({ d: poly(trunk.pts), w: 2.1, o: 0.95, delay: start, dur: tDur });
+    // the limbs fan from straight-ish up to well out to each side
+    for (let l = 0; l < LIMBS; l++) {
+      const t = l / (LIMBS - 1) - 0.5;
+      const ang = -Math.PI / 2 + t * 2.2 + (tr() - 0.5) * 0.45;
+      const len = (50 - Math.abs(t) * 18 + tr() * 32) * s;
+      branch(trunk.end, ang, len, 3, start + tDur * 0.9, l);
+    }
+    return ends;
+  }
+
   // ---------------------------------------------------------------- the nodes
   const nodes: Node[] = pillars.map((p, i) => {
     const o = at[i];
@@ -354,19 +431,34 @@ export function grow(
     const home = box ? placeOnMap(box.center) : { x: 0, y: 0 };
     const onMap = (m: Pt) => ({ x: o.x + (m.x - home.x) * box!.s, y: o.y + (m.y - home.y) * box!.s });
 
+    // a tree (Platforms' willow) grows first; its projects sit at the ends of
+    // limbs, one either side of the trunk
+    const tree = layout.tree?.[p.key];
+    const limbEnds = tree ? willow(lines, o, tree.s, 0) : [];
+    const limbFor = [1, 4, 0, 5, 2, 3];
+
     // where each project sits: on the map at its real spot, on its spot in
-    // the drawing (a toy in the sandbox), or fanned outward
+    // the drawing (a toy in the sandbox), at a limb's end, or fanned outward
     const tipPts = p.items.map((it, k) => {
+      const limb = limbEnds[limbFor[k]];
+      if (limb) {
+        const pt = limb.pt;
+        const right = !stack && pt.x > o.x;
+        return { it, ang: Math.atan2(pt.y - o.y, pt.x - o.x), pt, right, left: !stack && !right, above: stack ? true : undefined, drop: 0 };
+      }
       const spot = art?.spots?.[k];
       if (spot) {
         const pt = { x: o.x + spot.x * art!.s, y: o.y + spot.y * art!.s };
+        const under = art!.id === 'sandbox-art' || art!.id === 'silo-art';
         return {
           it,
           ang: Math.atan2(pt.y - o.y, pt.x - o.x),
           pt,
-          right: !stack && spot.x > 0,
-          left: !stack && spot.x < 0,
-          above: stack ? false : undefined,
+          // in the sandbox and under the silos the name goes below its dot
+          right: !stack && !under && spot.x > 0,
+          left: !stack && !under && spot.x < 0,
+          above: stack || under ? false : undefined,
+          drop: (spot.drop ?? 0) * art!.s,
         };
       }
       if (box && it.at) {
@@ -381,6 +473,7 @@ export function grow(
           right: sideOk && side === 'right',
           left: sideOk && side === 'left',
           above: stack ? it.labelSideTall !== 'below' : side === 'above',
+          drop: 0,
         };
       }
       const t = n === 1 ? 0 : k / (n - 1) - 0.5;
@@ -392,14 +485,16 @@ export function grow(
       const lw = labelW(it.name);
       const raw = clamp(polar(o, ang, dist));
       const x = right ? Math.min(raw.x, w - 8 - lw) : left ? Math.max(raw.x, 8 + lw) : Math.min(w - lw / 2, Math.max(lw / 2, raw.x));
-      return { it, ang, pt: { x, y: raw.y }, right, left, above: undefined as boolean | undefined };
+      return { it, ang, pt: { x, y: raw.y }, right, left, above: undefined as boolean | undefined, drop: 0 };
     });
 
     // Every project gets a strand, drawn once the labels are placed so it can
     // steer round them; a place can grow on from another place (`via`).
-    tipPts.forEach(({ pt, it }) => threads.push({ pt, soon: !!it.soon, name: it.name, via: it.via }));
+    tipPts.forEach(({ pt, it }, k) => {
+      if (!limbEnds[limbFor[k]]) threads.push({ pt, soon: !!it.soon, name: it.name, via: it.via });
+    });
 
-    tipPts.forEach(({ it, ang, pt, right, left, above }, k) => {
+    tipPts.forEach(({ it, ang, pt, right, left, above, drop }, k) => {
       const up = above ?? Math.sin(ang) <= 0;
       // the phone map is small: places drop their state there ("Kalamazoo")
       const text = stack && box && it.at ? it.name.split(',')[0] : it.name;
@@ -411,13 +506,13 @@ export function grow(
         x: r1(pt.x),
         y: r1(pt.y),
         lx: right ? 12 : left ? -12 : r1(slide),
-        ly: right || left ? 5 : up ? (stack ? -16 : -14) : stack ? 32 : 24,
+        ly: right || left ? 5 : up ? (stack ? -16 : -14) : (stack ? 32 : 24) + (drop ?? 0),
         anchor: right ? 'start' : left ? 'end' : 'middle',
         name: it.name,
         text: text === it.name ? undefined : text,
         url: !it.soon && it.url?.startsWith('http') ? it.url : undefined,
         soon: it.soon,
-        delay: lag + DRAW - 100 + k * 80,
+        delay: limbEnds[limbFor[k]] ? limbEnds[limbFor[k]].at - 150 : lag + DRAW - 100 + k * 80,
       });
     });
 

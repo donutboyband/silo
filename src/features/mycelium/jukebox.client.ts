@@ -2,7 +2,9 @@
 // MyceliumNet.astro). Picking a silo plays its music, spins the record, grows
 // a strand from that silo's button to its node and sets the node's mark
 // spinning; picking it again stops, and picking another
-// pulls the old strand back. Both drawings (wide and tall) stay in step.
+// pulls the old strand back. Both drawings (wide and tall) stay in step. A
+// player strip (markup: Mycelium.astro) slides up from the bottom while a silo
+// plays, with play and pause, the next and previous silo, and volume.
 //
 // A silo with a track (catalog `music.src`) plays that file. Until then it
 // plays a placeholder: a soft loop made in the browser with Web Audio, each
@@ -11,6 +13,12 @@ import { onActivate, reduceMotion as reduce } from '@shared/lib/reveal';
 
 interface Player {
   stop(): void;
+  pause(): void;
+  resume(): void;
+  /** 0 to 1 */
+  volume(v: number): void;
+  /** seconds played so far */
+  elapsed(): number;
 }
 
 // ------------------------------------------------------------ placeholders
@@ -21,12 +29,12 @@ const PRESETS: Record<string, { root: number; scale: number[]; bpm: number; wave
   label: { root: 146.83, scale: [0, 2, 3, 7, 8, 12, 15], bpm: 108, wave: 'square' },
 };
 
-function placeholder(key: string): Player {
+function placeholder(key: string, vol: number): Player {
   const p = PRESETS[key] ?? PRESETS.recording;
   const ctx = new AudioContext();
   const master = ctx.createGain();
   master.gain.setValueAtTime(0, ctx.currentTime);
-  master.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 1.2);
+  master.gain.linearRampToValueAtTime(0.5 * vol, ctx.currentTime + 1.2);
   const tone = ctx.createBiquadFilter();
   tone.type = 'lowpass';
   tone.frequency.value = 1400;
@@ -88,13 +96,23 @@ function placeholder(key: string): Player {
     }
   }, 100);
 
+  const t0 = ctx.currentTime;
   return {
+    pause: () => void ctx.suspend(),
+    resume: () => void ctx.resume(),
+    volume(v) {
+      master.gain.cancelScheduledValues(ctx.currentTime);
+      master.gain.setTargetAtTime(0.5 * v, ctx.currentTime, 0.05);
+    },
+    // the clock stops while suspended, so this is time actually heard
+    elapsed: () => ctx.currentTime - t0,
     stop() {
       clearInterval(timer);
       const t = ctx.currentTime;
       master.gain.cancelScheduledValues(t);
       master.gain.setValueAtTime(master.gain.value, t);
       master.gain.linearRampToValueAtTime(0, t + 0.6);
+      if (ctx.state === 'suspended') return void ctx.close();
       setTimeout(() => {
         drones.forEach((o) => o.stop());
         ctx.close();
@@ -104,15 +122,19 @@ function placeholder(key: string): Player {
 }
 
 /** A real track, looping, faded in and out. */
-function track(src: string): Player {
+function track(src: string, vol: number): Player {
   const audio = new Audio(src);
   audio.loop = true;
   audio.volume = 0;
   audio.play().catch(() => {});
+  let level = vol;
+  let run = 0;
   const fade = (to: number, done?: () => void) => {
     const from = audio.volume;
     const t0 = performance.now();
+    const me = ++run;
     const tick = (now: number) => {
+      if (me !== run) return;
       const k = Math.min(1, (now - t0) / 700);
       audio.volume = from + (to - from) * k;
       if (k < 1) requestAnimationFrame(tick);
@@ -120,8 +142,21 @@ function track(src: string): Player {
     };
     requestAnimationFrame(tick);
   };
-  fade(1);
-  return { stop: () => fade(0, () => audio.pause()) };
+  fade(level);
+  return {
+    pause: () => fade(0, () => audio.pause()),
+    resume() {
+      audio.play().catch(() => {});
+      fade(level);
+    },
+    volume(v) {
+      level = v;
+      run++;
+      audio.volume = v;
+    },
+    elapsed: () => audio.currentTime,
+    stop: () => fade(0, () => audio.pause()),
+  };
 }
 
 // ------------------------------------------------------------ the jukebox
@@ -132,11 +167,46 @@ const ring = (t: string) => {
   return out.slice(0, Math.max(out.length - 3, t.length));
 };
 
+/** 75 -> "1:15" */
+const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
 export function initJukebox(root: HTMLElement) {
   const boxes = [...root.querySelectorAll<SVGGElement>('.jukebox')];
   if (!boxes.length) return;
+  const keys = [...boxes[0].querySelectorAll<SVGGElement>('.jb-btn')].map((b) => b.dataset.play!);
   let playing = '';
+  let paused = false;
   let player: Player | null = null;
+
+  // ---- the player strip
+  const bar = root.querySelector<HTMLElement>('.player')!;
+  const $ = <T extends Element>(s: string) => bar.querySelector<T>(s)!;
+  const silo = $<HTMLElement>('.pl-silo');
+  const title = $<HTMLElement>('.pl-title');
+  const time = $<HTMLElement>('.pl-time');
+  const toggle = $<HTMLButtonElement>('.pl-toggle');
+  const mute = $<HTMLButtonElement>('.pl-mute');
+  const slider = $<HTMLInputElement>('.pl-slider');
+
+  // volume, remembered between visits
+  let vol = 0.8;
+  let muted = false;
+  try {
+    const v = Number(localStorage.getItem('myc-volume'));
+    if (localStorage.getItem('myc-volume') !== null && v >= 0 && v <= 1) vol = v;
+  } catch {}
+  const level = () => (muted ? 0 : vol);
+  function showVolume() {
+    const shown = Math.round(level() * 100);
+    slider.value = String(shown);
+    slider.style.setProperty('--v', `${shown}%`);
+    mute.setAttribute('aria-pressed', String(muted));
+    mute.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+  }
+  showVolume();
+
+  let ticker = 0;
+  const tick = () => (time.textContent = clock(player?.elapsed() ?? 0));
 
   // grow (or pull back) the strand from the jukebox to a node, in the drawing on screen
   function strand(key: string, on: boolean, wait = 0) {
@@ -159,28 +229,53 @@ export function initJukebox(root: HTMLElement) {
   function show(key: string) {
     if (key) root.dataset.playing = key;
     else delete root.dataset.playing;
+    let btn: SVGGElement | null = null;
     boxes.forEach((box) => {
-      const btn = box.querySelector<SVGGElement>(`.jb-btn[data-play="${key}"]`);
       box.querySelectorAll<SVGGElement>('.jb-btn').forEach((b) => {
         const on = b.dataset.play === key;
+        if (on) btn = b;
         b.setAttribute('aria-pressed', String(on));
         b.setAttribute('aria-label', `${on ? 'Stop' : 'Play'} ${b.dataset.name}`);
       });
-      box.querySelector('.jb-now textPath')!.textContent = ring(btn ? `Now playing · ${btn.dataset.title ?? btn.dataset.name}` : 'Pick a silo');
     });
+    const b = btn as SVGGElement | null;
+    const name = b?.dataset.title ?? b?.dataset.name ?? '';
+    boxes.forEach((box) => {
+      box.querySelector('.jb-now textPath')!.textContent = ring(b ? `Now playing · ${name}` : 'Pick a silo');
+    });
+
+    // the strip
+    clearInterval(ticker);
+    bar.dataset.open = String(!!b);
+    bar.inert = !b;
+    if (!b) return;
+    bar.dataset.pillar = key;
+    silo.textContent = b.dataset.title ? `${b.dataset.name}${b.dataset.artist ? ` · ${b.dataset.artist}` : ''}` : 'Now playing';
+    title.textContent = name;
+    tick();
+    ticker = window.setInterval(tick, 500);
   }
 
-  function pick(key: string, btn: SVGGElement) {
+  function setPaused(on: boolean) {
+    paused = on;
+    if (on) root.dataset.paused = '';
+    else delete root.dataset.paused;
+    toggle.setAttribute('aria-label', on ? 'Play' : 'Pause');
+  }
+
+  function pick(key: string) {
     player?.stop();
     player = null;
+    setPaused(false);
     if (playing) strand(playing, false);
-    if (playing === key) {
+    if (playing === key || !key) {
       playing = '';
       show('');
       return;
     }
     playing = key;
-    player = btn.dataset.src ? track(btn.dataset.src) : placeholder(key);
+    const btn = boxes[0].querySelector<SVGGElement>(`.jb-btn[data-play="${key}"]`)!;
+    player = btn.dataset.src ? track(btn.dataset.src, level()) : placeholder(key, level());
     // picked on the way in: the record settles and the nodes burst out first
     const entering = root.classList.contains('intro');
     if (entering) root.dispatchEvent(new CustomEvent('myc-enter'));
@@ -188,7 +283,34 @@ export function initJukebox(root: HTMLElement) {
     show(key);
   }
 
+  /** the silo before or after the one playing, round the record */
+  const step = (by: number) => pick(keys[(keys.indexOf(playing) + by + keys.length) % keys.length]);
+
   boxes.forEach((box) =>
-    box.querySelectorAll<SVGGElement>('.jb-btn').forEach((btn) => onActivate(btn, () => pick(btn.dataset.play!, btn))),
+    box.querySelectorAll<SVGGElement>('.jb-btn').forEach((btn) => onActivate(btn, () => pick(btn.dataset.play!))),
   );
+
+  toggle.addEventListener('click', () => {
+    if (!player) return;
+    if (paused) player.resume();
+    else player.pause();
+    setPaused(!paused);
+  });
+  $('.pl-prev').addEventListener('click', () => step(-1));
+  $('.pl-next').addEventListener('click', () => step(1));
+  $('.pl-close').addEventListener('click', () => pick(''));
+  mute.addEventListener('click', () => {
+    muted = !muted;
+    player?.volume(level());
+    showVolume();
+  });
+  slider.addEventListener('input', () => {
+    vol = Number(slider.value) / 100;
+    muted = false;
+    player?.volume(level());
+    showVolume();
+    try {
+      localStorage.setItem('myc-volume', String(vol));
+    } catch {}
+  });
 }

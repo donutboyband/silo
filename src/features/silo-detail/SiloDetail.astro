@@ -69,7 +69,7 @@ const { p, projects = true } = Astro.props;
 )}
 
 {p.url && (
-  <a class="more" href={p.url}>
+  <a class="more" {...linkAttrs(p.url)}>
     {p.urlLabel ?? 'More'} ↗
   </a>
 )}

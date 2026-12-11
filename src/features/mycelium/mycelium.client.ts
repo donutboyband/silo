@@ -14,6 +14,8 @@ export function initMycelium(root: HTMLElement) {
   const phone = matchMedia('(max-width: 640px)');
   const nets = [...root.querySelectorAll<SVGSVGElement>('.net')];
   const shownNet = () => nets.find((n) => n.checkVisibility()) ?? nets[0];
+  // the silos' seams turn (SMIL in the drawing, which CSS can't stop): held still for reduced motion
+  if (reduce.matches) nets.forEach((n) => n.pauseAnimations());
   let current = ''; // the silo in focus, if any
 
   // ---------- the way in ----------
@@ -294,6 +296,20 @@ export function initMycelium(root: HTMLElement) {
       if (tip.dataset.url) window.open(tip.dataset.url, '_blank', 'noopener');
       focusOn(col.dataset.node!, tip.dataset.name!);
     });
+  });
+  // Click anywhere off the drawing and its page to back out. The press has to
+  // start out there too, so dragging to select text doesn't count, nor does a
+  // click that's only closing an open menu.
+  const keep = '.focus, .colony, .bridge, .jukebox, .player, a, button, input, label, dialog, [role="button"]';
+  const isOut = (e: Event) => e.target instanceof Element && !e.target.closest(keep);
+  let pressedOut = false;
+  document.addEventListener(
+    'pointerdown',
+    (e) => (pressedOut = isOut(e) && !document.querySelector('dialog[open], [aria-expanded="true"]:not(.node)')),
+    true,
+  );
+  document.addEventListener('click', (e) => {
+    if (current && pressedOut && isOut(e)) unfocus();
   });
   // Back is a link home, so it works without JS too.
   root.querySelectorAll<HTMLElement>('[data-focus-back]').forEach((b) =>

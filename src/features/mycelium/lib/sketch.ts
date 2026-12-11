@@ -45,4 +45,7 @@ export interface Art {
   detail: string;
   /** dots (sand and the like), drawn as round caps */
   dots?: string;
+  /** lines that turn slowly about a centre (the silos' seams): one full turn
+   * every `dur` seconds, clockwise when dir is 1 */
+  spin?: { cx: number; cy: number; d: string; dur: number; dir: number }[];
 }

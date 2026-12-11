@@ -1,10 +1,22 @@
 ---
 // The SILO title (which opens About) and the scrolling banner under it.
 import { banner, label } from '@shared/content/catalog';
+import { dots, GLYPH_ROWS } from './dotmatrix';
 
+// The banner is an LED board: the message is drawn in dots (dotmatrix.ts) over
+// a grid of unlit ones, and steps left a dot at a time. PX: screen pixels per
+// dot. The message runs two dots down from the top, with two below.
+const PX = 3;
+const PAD = 2;
+const ROWS = GLYPH_ROWS + 2 * PAD;
+const GAP = 6;
+const msg = dots(banner.text, 0, PAD);
+const sep = dots('///', msg.cols + GAP, PAD);
+const unit = msg.cols + GAP + sep.cols + GAP;
 // Enough copies that one group is wider than any screen; the track holds two
-// groups and slides left by exactly one, so the loop has no seam.
-const copies = Array.from({ length: 8 });
+// groups and steps left by exactly one, so the loop has no seam.
+const copies = Math.max(2, Math.ceil(3000 / PX / unit));
+const cols = unit * copies;
 ---
 
     {/* The title is the way into About. */}
@@ -22,23 +34,49 @@ const copies = Array.from({ length: 8 });
       </button>
     </h1>
 
-    <a class="ticker" href={banner.url}>
+    <a class="ticker" href={banner.url} data-cols={cols} data-px={PX}>
       <span class="sr">{banner.text}</span>
       <span class="track" aria-hidden="true">
         {
-          [0, 1].map(() => (
-            <span class="group">
-              {copies.map(() => (
-                <span class="msg">
-                  {banner.text}
-                  <span class="sep">///</span>
-                </span>
+          [0, 1].map((g) => (
+            <svg class="group" width={cols * PX} height={ROWS * PX} viewBox={`0 0 ${cols} ${ROWS}`}>
+              {/* the colours are attributes: selectors don't reach into a <use> */}
+              {g === 0 && (
+                <defs>
+                  <g id="ticker-msg" fill="none" stroke-linecap="round">
+                    {/* a soft halo under each lit dot: drawn, not a filter, so it costs nothing to move */}
+                    <path d={msg.d} stroke="#f4f1ea" stroke-width="1.7" stroke-opacity="0.13" />
+                    <path d={sep.d} stroke="#ff5b26" stroke-width="1.7" stroke-opacity="0.16" />
+                    <path d={msg.d} stroke="#f4f1ea" stroke-width="0.8" />
+                    <path d={sep.d} stroke="#ff5b26" stroke-width="0.8" />
+                  </g>
+                </defs>
+              )}
+              {Array.from({ length: copies }, (_, k) => (
+                <use href="#ticker-msg" x={k * unit} />
               ))}
-            </span>
+            </svg>
           ))
         }
       </span>
     </a>
+
+<script>
+  // Step the board left a dot at a time, like an LED sign (WAAPI, so the CSP
+  // has nothing to allow). Hovering holds it.
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  document.querySelectorAll<HTMLElement>('.ticker').forEach((t) => {
+    if (reduce.matches) return;
+    const cols = Number(t.dataset.cols);
+    const px = Number(t.dataset.px);
+    const run = t.querySelector('.track')!.animate(
+      { transform: ['translateX(0)', `translateX(-${cols * px}px)`] },
+      { duration: cols * 66, iterations: Infinity, easing: `steps(${cols})` },
+    );
+    t.addEventListener('mouseenter', () => run.pause());
+    t.addEventListener('mouseleave', () => run.play());
+  });
+</script>
 
 <style>
   h1 {
@@ -80,47 +118,26 @@ const copies = Array.from({ length: 8 });
     outline-offset: 4px;
   }
 
-  /* ---------- scrolling banner ---------- */
+  /* ---------- scrolling banner: an LED board ---------- */
   .ticker {
     display: block;
     margin: 0.2em -16px 0;
     overflow: hidden;
-    background: var(--fg);
-    color: var(--bg);
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1;
-    letter-spacing: 0.02em;
-    font-variation-settings: 'wdth' 100;
+    line-height: 0;
+    /* the unlit dots, on the same 3px grid as the lit ones */
+    background-color: #0a0a0a;
+    background-image: radial-gradient(circle, #232323 0 0.95px, transparent 1.25px);
+    background-size: 3px 3px;
+    border-block: 1px solid #1c1c1c;
   }
+  /* its own layer: each step just moves it, nothing is redrawn */
   .track {
     display: flex;
     width: max-content;
-    animation: ticker 70s linear infinite;
-  }
-  .ticker:hover .track {
-    animation-play-state: paused;
+    will-change: transform;
   }
   .group {
-    display: flex;
-  }
-  .msg {
-    padding: 7px 0;
-    white-space: nowrap;
-  }
-  .sep {
-    padding: 0 1.4em;
-    color: var(--accent);
-  }
-  @keyframes ticker {
-    to {
-      transform: translateX(-50%);
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .track {
-      animation: none;
-    }
+    display: block;
+    flex: none;
   }
 </style>

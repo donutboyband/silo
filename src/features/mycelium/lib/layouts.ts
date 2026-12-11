@@ -37,7 +37,9 @@ export const drawings: Drawing[] = [
       maps: { decamp: { s: 0.75, center: CHICAGO } },
       // in the open middle, between the four nodes
       jukebox: { x: 492, y: 318, s: 0.82, ring: BUTTON_RING },
-      art: { recording: { id: 'silo-art', s: 0.62, spots: siloSlots }, label: { id: 'sandbox-art', s: 1.15, spots: sandboxSlots } },
+      art: { recording: { id: 'silo-art', s: 0.62, spots: siloSlots }, label: { id: 'sandbox-art', s: 1, spots: sandboxSlots } },
+      // Platforms' mycelium grows up into a willow
+      tree: { creators: { s: 1.25 } },
     }),
     ring: 120,
   },
@@ -60,7 +62,8 @@ export const drawings: Drawing[] = [
       maps: { decamp: { s: 0.6, center: CHICAGO } },
       // on the right, between DeCamp and Sandbox
       jukebox: { x: 455, y: 700, s: 0.95, ring: BUTTON_RING },
-      art: { recording: { id: 'silo-art', s: 0.72, spots: siloSlots }, label: { id: 'sandbox-art', s: 1.12, spots: sandboxSlots } },
+      art: { recording: { id: 'silo-art', s: 0.72, spots: siloSlots }, label: { id: 'sandbox-art', s: 0.74, spots: sandboxSlots } },
+      tree: { creators: { s: 1.1 } },
     }),
     ring: 130,
   },

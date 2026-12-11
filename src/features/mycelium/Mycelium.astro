@@ -100,6 +100,27 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
               stroke-linecap="round"
               stroke-linejoin="round"
             />
+            {art.spin?.map((sp) => (
+              <g>
+                <path
+                  d={sp.d}
+                  vector-effect="non-scaling-stroke"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="0.8"
+                  stroke-opacity="0.35"
+                  stroke-linecap="round"
+                />
+                <animateTransform
+                  attributeName="transform"
+                  type="rotate"
+                  from={`0 ${sp.cx} ${sp.cy}`}
+                  to={`${360 * sp.dir} ${sp.cx} ${sp.cy}`}
+                  dur={`${sp.dur}s`}
+                  repeatCount="indefinite"
+                />
+              </g>
+            ))}
             {art.dots && (
               <path
                 d={art.dots}
@@ -136,6 +157,47 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   <div class="enter-wrap">
     <button class="enter" type="button">Or enter without sound ↘</button>
   </div>
+
+  {/* The player: slides up from the bottom once a silo is playing
+      (jukebox.client.ts). Coloured by the silo playing. */}
+  <section class="player" aria-label="Music player" data-open="false" inert>
+    <span class="pl-disc" aria-hidden="true">
+      {pillars.map((p) => <img class="pl-mark" data-for={p.key} src={`/silo/marks/${p.key}.svg`} alt="" />)}
+    </span>
+    <div class="pl-info">
+      <span class="pl-kicker">
+        <span class="pl-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span class="pl-silo">Now playing</span>
+        <span class="pl-time">0:00</span>
+      </span>
+      <span class="pl-title" aria-live="polite">Nothing yet</span>
+    </div>
+    <div class="pl-controls">
+      <button class="pl-btn pl-prev" type="button" aria-label="Previous silo">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3v10M13 3 6 8l7 5z" /></svg>
+      </button>
+      <button class="pl-btn pl-toggle" type="button" aria-label="Pause">
+        <svg class="pl-pause-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3v10M11 3v10" /></svg>
+        <svg class="pl-play-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3l8 5-8 5z" /></svg>
+      </button>
+      <button class="pl-btn pl-next" type="button" aria-label="Next silo">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12 3v10M3 3l7 5-7 5z" /></svg>
+      </button>
+    </div>
+    <div class="pl-vol">
+      <button class="pl-btn pl-mute" type="button" aria-label="Mute" aria-pressed="false">
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M2 6h3l4-3v10L5 10H2z" />
+          <path class="pl-waves" d="M11.5 5.5a3.5 3.5 0 0 1 0 5M13.5 3.5a6.5 6.5 0 0 1 0 9" />
+          <path class="pl-x" d="M11 6l4 4M15 6l-4 4" />
+        </svg>
+      </button>
+      <input class="pl-slider" type="range" min="0" max="100" value="80" aria-label="Volume" />
+    </div>
+    <button class="pl-btn pl-close" type="button" aria-label="Stop and close the player">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+    </button>
+  </section>
 
   {/* Each silo's page (FocusPanels from the view), opened beside its colony. */}
   <slot />
@@ -496,6 +558,13 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   .myc .tall .open[data-node='recording'] .node-label.below {
     transform: translateY(-135px);
   }
+  /* Platforms' willow grows up out of its node, so its name drops below */
+  .myc .wide .open[data-node='creators'] .node-label.above {
+    transform: translateY(118px);
+  }
+  .myc .tall .open[data-node='creators'] .node-label.above {
+    transform: translateY(142px);
+  }
   .myc .enter-wrap {
     position: absolute;
     left: 0;
@@ -641,6 +710,13 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   }
 
   /* ---------- focus: a silo's page beside its colony ---------- */
+  /* clicking off the colony backs out */
+  .myc.focused .net {
+    cursor: zoom-out;
+  }
+  .myc.focused .colony {
+    cursor: default;
+  }
   .myc .dimmed {
     opacity: 0.07;
     pointer-events: none;
@@ -718,10 +794,276 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
     }
   }
 
+  /* paused: the record, the playing node's mark and the player's meter hold still */
+  .myc[data-paused] .jb-disc,
+  .myc[data-paused] .node-mark,
+  .myc[data-paused] .pl-disc,
+  .myc[data-paused] .pl-eq i {
+    animation-play-state: paused !important;
+  }
+
+  /* ---------- the player: a strip at the bottom while a silo plays ---------- */
+  .myc .player {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: min(640px, calc(100vw - 32px));
+    padding: 8px 10px 8px 8px;
+    background: var(--bg);
+    border: 1px solid var(--c);
+    color: var(--fg);
+    font-family: var(--f-mono);
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-variation-settings: 'wdth' 85;
+    translate: -50% 0;
+    transition:
+      translate 0.5s cubic-bezier(0.76, 0, 0.24, 1),
+      opacity 0.3s,
+      border-color 0.4s,
+      visibility 0s;
+  }
+  .myc .player[data-open='false'] {
+    translate: -50% calc(100% + 32px);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      translate 0.5s cubic-bezier(0.76, 0, 0.24, 1),
+      opacity 0.3s 0.2s,
+      visibility 0s 0.5s;
+  }
+  /* the page scrolls clear of it */
+  body:has(.player[data-open='true']) .site-main {
+    padding-bottom: 96px;
+  }
+
+  /* a little record: the playing silo's mark, spinning */
+  .myc .pl-disc {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--c);
+    transition: background 0.4s;
+    animation: myc-spin 1.8s linear infinite;
+  }
+  .myc .pl-mark {
+    display: none;
+    width: 24px;
+    height: 24px;
+  }
+  .myc .player[data-pillar='recording'] .pl-mark[data-for='recording'],
+  .myc .player[data-pillar='decamp'] .pl-mark[data-for='decamp'],
+  .myc .player[data-pillar='creators'] .pl-mark[data-for='creators'],
+  .myc .player[data-pillar='label'] .pl-mark[data-for='label'] {
+    display: block;
+  }
+
+  .myc .pl-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .myc .pl-kicker {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 10px;
+    color: var(--dim);
+  }
+  .myc .pl-silo {
+    color: var(--c);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .myc .pl-time {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+  }
+  .myc .pl-title {
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* a level meter that bounces while it plays */
+  .myc .pl-eq {
+    flex: none;
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 10px;
+  }
+  .myc .pl-eq i {
+    width: 2px;
+    height: 100%;
+    background: var(--c);
+    transform-origin: bottom;
+    animation: pl-eq 0.9s ease-in-out infinite alternate;
+  }
+  .myc .pl-eq i:nth-child(2) {
+    animation-duration: 0.6s;
+    animation-delay: -0.3s;
+  }
+  .myc .pl-eq i:nth-child(3) {
+    animation-duration: 1.1s;
+    animation-delay: -0.5s;
+  }
+  .myc .pl-eq i:nth-child(4) {
+    animation-duration: 0.75s;
+    animation-delay: -0.15s;
+  }
+  @keyframes pl-eq {
+    from {
+      transform: scaleY(0.2);
+    }
+    to {
+      transform: scaleY(1);
+    }
+  }
+
+  .myc .pl-controls,
+  .myc .pl-vol {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .myc .pl-btn {
+    all: unset;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    cursor: pointer;
+    color: var(--fg);
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+  .myc .pl-btn svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .myc .pl-btn:hover,
+  .myc .pl-btn:focus-visible {
+    background: var(--c);
+    color: var(--bg);
+    outline: none;
+  }
+  /* play / pause: the big one, filled in the silo's colour */
+  .myc .pl-toggle {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--c);
+    color: var(--bg);
+  }
+  .myc .pl-toggle:hover,
+  .myc .pl-toggle:focus-visible {
+    background: var(--fg);
+  }
+  .myc .pl-toggle svg path {
+    fill: currentColor;
+  }
+  .myc .pl-play-ico,
+  .myc[data-paused] .pl-pause-ico {
+    display: none;
+  }
+  .myc[data-paused] .pl-play-ico {
+    display: block;
+  }
+  .myc .pl-x,
+  .myc .pl-mute[aria-pressed='true'] .pl-waves {
+    display: none;
+  }
+  .myc .pl-mute[aria-pressed='true'] .pl-x {
+    display: block;
+  }
+  .myc .pl-close {
+    color: var(--dim);
+  }
+
+  /* volume: a thin line filled in the silo's colour up to the level (--v, set by the script) */
+  .myc .pl-slider {
+    appearance: none;
+    width: 84px;
+    height: 20px;
+    margin: 0 6px 0 2px;
+    background: transparent;
+    cursor: pointer;
+    --v: 80%;
+  }
+  .myc .pl-slider::-webkit-slider-runnable-track {
+    height: 2px;
+    background: linear-gradient(to right, var(--c) var(--v), var(--faint) var(--v));
+  }
+  .myc .pl-slider::-moz-range-track {
+    height: 2px;
+    background: linear-gradient(to right, var(--c) var(--v), var(--faint) var(--v));
+  }
+  .myc .pl-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 10px;
+    height: 10px;
+    margin-top: -4px;
+    border-radius: 50%;
+    background: var(--fg);
+  }
+  .myc .pl-slider::-moz-range-thumb {
+    width: 10px;
+    height: 10px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--fg);
+  }
+  .myc .pl-slider:focus-visible {
+    outline: 1px solid var(--c);
+    outline-offset: 2px;
+  }
+
+  /* phones: across the bottom edge; the phone's own buttons do the volume */
+  @media (max-width: 640px) {
+    .myc .player {
+      bottom: 0;
+      width: 100vw;
+      gap: 10px;
+      padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+      border-width: 1px 0 0;
+    }
+    .myc .pl-slider,
+    .myc .pl-prev {
+      display: none;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .myc .jb-prompt,
-    .myc .jb-btn-core {
+    .myc .jb-btn-core,
+    .myc .pl-disc,
+    .myc .pl-eq i {
       animation: none;
+    }
+    .myc .player {
+      transition: none;
     }
   }
 </style>

@@ -98,6 +98,11 @@ export interface Pillar {
   items: Item[];
 }
 
+/** DeCamp's own website (its own project, port 3004). It isn't online yet, so
+ * it's only linked while running locally: once it has a domain, put that here
+ * in place of undefined. */
+const decampSite: string | undefined = import.meta.env.DEV ? 'http://localhost:3004/' : undefined;
+
 export const pillars: Pillar[] = [
   {
     name: 'Silo Recording',
@@ -130,6 +135,8 @@ export const pillars: Pillar[] = [
     name: 'DeCamp',
     key: 'decamp',
     socialName: 'DeCamp',
+    url: decampSite,
+    urlLabel: 'Visit the DeCamp website',
     desc: 'A traveling music collective. A new location every issue, two issues a year: a four-song EP on vinyl and a print zine about the place.',
     items: [
       {
@@ -139,7 +146,7 @@ export const pillars: Pillar[] = [
         at: [42.2917, -85.5872],
         labelSide: 'above',
         desc: 'Issue 0.1, 2026. DeCamp is a traveling music collective: twice a year we rent a house somewhere with a sound, set up a mobile studio, and write and record a four-song EP in a week. Each issue is a limited vinyl pressing plus a print zine about the city, its studios, venues and the people making music there.',
-        url: 'https://decamp.co',
+        url: decampSite,
       },
       {
         no: '01',
