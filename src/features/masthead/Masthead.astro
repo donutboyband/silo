@@ -118,6 +118,17 @@ const cols = unit * copies;
     outline-offset: 4px;
   }
 
+  /* Phones: the name is too long to share a line with the links top right, so
+     it drops below them and gets the width. */
+  @media (max-width: 520px) {
+    h1 {
+      padding-top: 34px;
+    }
+    .about-btn .name {
+      font-size: 17vw;
+    }
+  }
+
   /* ---------- scrolling banner: an LED board ---------- */
   .ticker {
     display: block;

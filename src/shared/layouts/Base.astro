@@ -1,23 +1,27 @@
 ---
 import '../styles/silo.css';
+import '../styles/look-glow.css';
 import { label } from '@shared/content/catalog';
 
 interface Props {
   title?: string;
   description?: string;
-  /** false on pages that don't set type in Martian Mono (the DeCamp one-sheet) */
+  /** false on pages that don't set type in Martian Mono (the Decamp one-sheet) */
   preloadFont?: boolean;
+  /** a trial look (see styles/look-glow.css); none is the real one */
+  look?: 'glow';
 }
 
 const {
   title = label.name,
-  description = `${label.name}: Silo Recording, DeCamp, Platforms, and Sandbox.`,
+  description = `${label.name}: Silo Recording, Decamp Mag, Platforms, and Sandbox.`,
   preloadFont = true,
+  look,
 } = Astro.props;
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-look={look}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />

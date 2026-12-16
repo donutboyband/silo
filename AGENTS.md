@@ -42,7 +42,7 @@ drawing's `FocusPanel`). Aliases: `@views/*`, `@features/*`, `@shared/*`.
   - `top-bar/` – social menus, Subscribe, Contact
   - `masthead/` – the title and news banner
 - `src/shared/` – used by several features:
-  - `content/catalog.ts` – site content (the main name, label info, pillars and items, social accounts, DeCamp one-sheet lists); edit this to change what's listed
+  - `content/catalog.ts` – site content (the main name, label info, pillars and items, social accounts, Decamp one-sheet lists); edit this to change what's listed
   - `content/routes.ts` – every URL and page title
   - `content/social-menus.ts`
   - `layouts/Base.astro` – the page shell

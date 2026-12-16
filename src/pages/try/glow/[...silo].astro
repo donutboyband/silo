@@ -1,0 +1,16 @@
+---
+// TRIAL, on the dev server only (the build leaves it out): the homepage in the "glow" look (gradient tiles,
+// hairline curves, small bracketed type). See shared/styles/look-glow.css.
+import type { GetStaticPaths } from 'astro';
+import { pillars } from '@shared/content/catalog';
+import Home from '@views/home/Home.astro';
+
+export const getStaticPaths = (() => !import.meta.env.DEV ? [] : [
+  { params: { silo: undefined }, props: { focus: undefined } },
+  ...pillars.map((p) => ({ params: { silo: p.key }, props: { focus: p.key } })),
+]) satisfies GetStaticPaths;
+
+const { focus } = Astro.props;
+---
+
+<Home look="glow" focus={focus} />

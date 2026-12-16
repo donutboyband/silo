@@ -73,33 +73,43 @@ export function initMycelium(root: HTMLElement) {
     drawWeb();
   }
 
+  /** how long it takes to follow a thread from one silo to another, ms */
+  const TRAVEL = 1500;
+
   // ---------- colonies ----------
   // Grow or fold a node's colony. Both drawings (wide and tall) stay in step;
   // only the one on screen animates.
-  function setColony(key: string, open: boolean) {
+  // `via`: the silo we're travelling to or from along a shared thread. That
+  // thread stays as it is (see carry), and the colony left behind folds late.
+  function setColony(key: string, open: boolean, via?: string) {
+    const wait = via && !open ? TRAVEL * 0.45 : 0;
     root.querySelectorAll<SVGGElement>(`.colony[data-node="${key}"]`).forEach((col) => {
       col.classList.toggle('open', open);
+      col.classList.toggle('leaving', wait > 0);
       col.querySelector('.node')!.setAttribute('aria-expanded', String(open));
       if (reduce.matches || !col.ownerSVGElement!.checkVisibility()) return;
-      // a backdrop (DeCamp's map, the silo) outlines itself first, then the
+      // a backdrop (Decamp's map, the silo) outlines itself first, then the
       // roots grow across it. stroke-dashoffset set on the <use> is inherited
       // by the outline inside.
       col.querySelectorAll<SVGUseElement>('.backdrop').forEach((m) => {
-        m.animate({ strokeDashoffset: open ? [1.5, 0] : [0, 1.5] }, open ? { duration: 900, easing: 'ease-out' } : { duration: 350 });
-        m.animate({ opacity: open ? [0, 1] : [1, 0] }, open ? { duration: 500 } : { duration: 350 });
+        m.animate({ strokeDashoffset: open ? [1.5, 0] : [0, 1.5] }, open ? { duration: 900, easing: 'ease-out' } : { duration: 350, delay: wait, fill: 'backwards' });
+        m.animate(
+          open ? { opacity: [0, 1] } : { opacity: [1, 0], visibility: ['visible', 'hidden'] },
+          open ? { duration: 500 } : { duration: 350, delay: wait, fill: 'backwards' },
+        );
       });
       col.querySelectorAll<SVGPathElement>('.hyphae path').forEach((p) => {
         p.animate(
           { strokeDashoffset: open ? [1.5, 0] : [0, 1.5] },
           open
             ? { duration: Number(p.dataset.dur), delay: Number(p.dataset.delay), easing: 'cubic-bezier(0.25, 0.6, 0.3, 1)', fill: 'backwards' }
-            : { duration: 380, easing: 'ease-in' },
+            : { duration: 380, delay: wait, easing: 'ease-in', fill: 'backwards' },
         );
       });
       col.querySelectorAll<SVGGElement>('.tip').forEach((t) => {
         t.animate(
-          { opacity: open ? [0, 1] : [1, 0] },
-          open ? { duration: 300, delay: Number(t.dataset.delay), fill: 'backwards' } : { duration: 200 },
+          open ? { opacity: [0, 1] } : { opacity: [1, 0], visibility: ['visible', 'hidden'] },
+          open ? { duration: 300, delay: Number(t.dataset.delay), fill: 'backwards' } : { duration: 200, delay: wait, fill: 'backwards' },
         );
       });
     });
@@ -108,7 +118,9 @@ export function initMycelium(root: HTMLElement) {
     // its own strands are in, and lead to the other end.
     root.querySelectorAll<SVGGElement>(`.bridge[data-a="${key}"], .bridge[data-b="${key}"]`).forEach((br) => {
       const fromA = br.dataset.a === key;
+      if (via && (fromA ? br.dataset.b : br.dataset.a) === via) return;
       br.classList.toggle('open', open);
+      br.classList.remove('carried');
       if (open) {
         br.dataset.from = fromA ? 'a' : 'b';
         const to = fromA ? br.dataset.bName : br.dataset.aName;
@@ -134,16 +146,55 @@ export function initMycelium(root: HTMLElement) {
     });
   }
 
+  /** Threads tying two silos together, in both drawings. */
+  const threadsBetween = (a: string, b: string) =>
+    [...root.querySelectorAll<SVGGElement>('.bridge')].filter(
+      ({ dataset: d }) => (d.a === a && d.b === b) || (d.a === b && d.b === a),
+    );
+
+  // Travelling along a thread to the silo at its other end: it stays drawn,
+  // and its colour change slides along it with us. Each end has its own
+  // gradient; the one in use is slid until it matches the other, then swapped.
+  function carry(br: SVGGElement, to: string) {
+    const end = br.dataset.a === to ? 'a' : 'b';
+    br.dataset.from = end;
+    br.classList.add('carried');
+    const name = end === 'a' ? br.dataset.bName : br.dataset.aName;
+    br.querySelector('.bridge-hit')!.setAttribute('aria-label', `Connected to ${name}: go there`);
+    const lines = br.querySelector('.bridge-lines')!;
+    const [was, next] = (end === 'a' ? ['b', 'a'] : ['a', 'b']).map((e) => br.querySelector(`linearGradient[id$="-${e}"]`)!);
+    const stops = [...was.querySelectorAll('stop')];
+    const start = stops.map((st) => Number(st.getAttribute('offset')));
+    const goal = [...next.querySelectorAll('stop')].map((st) => 1 - Number(st.getAttribute('offset'))).reverse();
+    const done = () => {
+      stops.forEach((st, i) => st.setAttribute('offset', String(start[i])));
+      // unless we've since turned back
+      if (br.dataset.from === end) lines.setAttribute('stroke', `url(#${next.id})`);
+    };
+    if (reduce.matches || !br.ownerSVGElement!.checkVisibility()) return done();
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - t0) / TRAVEL);
+      if (t === 1 || br.dataset.from !== end) return done();
+      stops.forEach((st, i) => st.setAttribute('offset', (start[i] + (goal[i] - start[i]) * easeInOut(t)).toFixed(3)));
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   // ---------- zoom ----------
   const fullBox = new Map(nets.map((svg) => [svg, svg.getAttribute('viewBox')!.split(' ').map(Number)]));
   const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
   // The viewBox is an attribute, so it's eased frame by frame (no inline styles).
+  let tween = 0;
   function tweenBox(svg: SVGSVGElement, to: number[], still = false, dur = 900) {
+    const mine = ++tween; // a newer move takes over from this one
     const from = svg.getAttribute('viewBox')!.split(' ').map(Number);
     if (still || reduce.matches) return svg.setAttribute('viewBox', to.join(' '));
     const t0 = performance.now();
     const step = (now: number) => {
+      if (mine !== tween) return;
       const t = Math.min(1, (now - t0) / dur);
       const e = easeInOut(t);
       svg.setAttribute('viewBox', from.map((v, i) => (v + (to[i] - v) * e).toFixed(2)).join(' '));
@@ -154,13 +205,16 @@ export function initMycelium(root: HTMLElement) {
 
   // Fade everything but the chosen colony (or bring it all back).
   // (.dimmed holds the faded opacity once the fade is done.)
-  function fadeOthers(svg: SVGSVGElement, key: string | null, still = false) {
+  function fadeOthers(svg: SVGSVGElement, key: string | null, still = false, leaving?: string) {
     svg.querySelectorAll<SVGGElement>('.web, .colony, .jukebox').forEach((g) => {
       const dim = key !== null && !(g.classList.contains('colony') && g.dataset.node === key);
-      const was = g.classList.contains('dimmed');
+      const was = getComputedStyle(g).opacity;
       g.getAnimations().forEach((a) => a.cancel());
       g.classList.toggle('dimmed', dim);
-      if (dim && !was && !still && !reduce.matches) g.animate({ opacity: [1, 0.07] }, { duration: 600 });
+      // a silo tied to this one dims less, so the thread leads somewhere
+      g.classList.toggle('linked', dim && !!g.dataset.node && threadsBetween(g.dataset.node, key!).length > 0);
+      const to = getComputedStyle(g).opacity;
+      if (dim && was !== to && !still && !reduce.matches) g.animate({ opacity: [was, to] }, { duration: 600, delay: leaving && g.dataset.node === leaving ? TRAVEL * 0.45 : 0, fill: 'backwards' });
     });
   }
 
@@ -203,13 +257,18 @@ export function initMycelium(root: HTMLElement) {
     const panel = panelFor(key);
     const switching = current !== key;
     if (push) go(panel.dataset.url!, panel.dataset.title!);
-    if (current && switching) setColony(current, false);
+    // a thread between the two: travel along it
+    const left = switching && current ? current : undefined;
+    const threads = left ? threadsBetween(left, key) : [];
+    const via = threads.length ? left : undefined;
+    threads.forEach((br) => carry(br, key));
+    if (left) setColony(left, false, via && key);
     current = key;
     root.classList.add('focused');
     root.querySelectorAll<HTMLElement>('.focus').forEach((f) => (f.hidden = f !== panel));
     fit(panel);
-    if (!root.querySelector(`.colony[data-node="${key}"].open`)) setColony(key, true);
-    fadeOthers(svg, key, still);
+    if (!root.querySelector(`.colony[data-node="${key}"].open`)) setColony(key, true, via);
+    fadeOthers(svg, key, still, via);
 
     // Zoom so the colony fills the part of the drawing the page doesn't cover.
     const [, , W0, H0] = fullBox.get(svg)!;
@@ -227,17 +286,20 @@ export function initMycelium(root: HTMLElement) {
     const vh = vw / ratio;
     const cx = box.x + box.width / 2;
     const x0 = !phone.matches && onLeft ? cx - vw * (1 - share / 2) : cx - (vw * share) / 2;
-    tweenBox(svg, [x0, box.y + box.height / 2 - vh / 2, vw, vh], still);
+    tweenBox(svg, [x0, box.y + box.height / 2 - vh / 2, vw, vh], still, via ? TRAVEL : undefined);
 
     // The page grows out of the node as a circle, like the About panel.
     if (switching && !still && !reduce.matches) {
-      const node = svg.querySelector(`.colony[data-node="${key}"] .node`)!.getBoundingClientRect();
-      const pr = panel.getBoundingClientRect();
-      const x = node.left + node.width / 2 - pr.left;
-      const y = node.top + node.height / 2 - pr.top;
+      const disc = svg.querySelector<SVGGElement>(`.colony[data-node="${key}"] .node`)!;
+      const now = disc.getBoundingClientRect();
+      // when travelling it waits for us to get there, so start from where the
+      // node will be by then
+      const at = disc.transform.baseVal.getItem(0).matrix;
+      const x = (via ? r.left + ((at.e - x0) / vw) * r.width : now.left + now.width / 2) - pr.left;
+      const y = (via ? r.top + ((at.f - (box.y + box.height / 2 - vh / 2)) / vh) * r.height : now.top + now.height / 2) - pr.top;
       panel.animate(
         { clipPath: [circle(0, x, y), circle(Math.hypot(pr.width, pr.height) * 1.2, x, y)] },
-        { duration: 800, delay: 150, easing: EASE, fill: 'backwards' },
+        { duration: 800, delay: via ? TRAVEL * 0.6 : 150, easing: EASE, fill: 'backwards' },
       );
     }
 
@@ -253,7 +315,7 @@ export function initMycelium(root: HTMLElement) {
       }
     }
     if (phone.matches && !still) {
-      setTimeout(() => panel.scrollIntoView({ behavior: reduce.matches ? 'auto' : 'smooth' }), reduce.matches ? 0 : 1000);
+      setTimeout(() => panel.scrollIntoView({ behavior: reduce.matches ? 'auto' : 'smooth' }), reduce.matches ? 0 : via ? TRAVEL + 500 : 1000);
     }
   }
 

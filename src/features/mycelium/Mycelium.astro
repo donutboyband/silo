@@ -11,27 +11,31 @@
 import { createHash } from 'node:crypto';
 import { label, pillars, type PillarKey } from '@shared/content/catalog';
 import { routes, titleFor } from '@shared/content/routes';
-import { drawings } from './lib/layouts';
+import { drawings, glowDrawings } from './lib/layouts';
+import { gradId, gradients } from './lib/glow';
 import { usPaths } from './lib/usmap';
 import { siloArt } from './lib/silo-art';
-import { sandboxArt } from './lib/sandbox-art';
+import { boxArt } from './lib/box-art';
 import { jukeboxArt } from './lib/jukebox-art';
 import MyceliumNet from './MyceliumNet.astro';
 
 interface Props {
   /** the silo in focus on load: the page is that silo's URL */
   focus?: PillarKey;
+  /** a trial look (shared/styles/look-glow.css) */
+  look?: 'glow';
 }
-const { focus } = Astro.props;
+const { focus, look } = Astro.props;
+const hand = look === 'glow' ? 0 : 1; // how hand-drawn the backdrops are
 
-// DeCamp's projects are places, so its roots grow onto a US map.
+// Decamp's projects are places, so its roots grow onto a US map.
 const us = usPaths();
 // Lo-fi drawings behind other nodes (placed in lib/layouts.ts by id):
-// Silo Recording floats over three farm silos, Sandbox sits in a sandbox.
+// Silo Recording floats over three farm silos, Sandbox sits in a box.
 const arts = [
-  { id: 'silo-art', art: siloArt() },
-  { id: 'sandbox-art', art: sandboxArt(pillars.find((p) => p.key === 'label')!.items) },
-  { id: 'jukebox-art', art: jukeboxArt() },
+  { id: 'silo-art', art: siloArt(hand) },
+  { id: 'box-art', art: boxArt() },
+  { id: 'jukebox-art', art: jukeboxArt(hand) },
 ];
 
 // Before first paint: a first visit this session gets the way in (the discs
@@ -50,17 +54,34 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   class:list={['myc', { focused: focus }]}
   data-myc
   data-focus={focus}
-  data-home-url={routes.home}
+  data-home-url={look ? `/try/${look}/` : routes.home}
   data-home-title={titleFor()}
 >
   <script is:inline set:html={introCheck} />
 
-  {/* The backdrops (DeCamp's map, the silo, the sandbox), drawn once and
+  {/* The backdrops (Decamp's map, the silos, the box), drawn once and
       placed in each drawing with <use>. Their look is set here as
       attributes, coloured by currentColor, because selectors don't reach
       into a <use>. Only the outline draws itself in (pathLength 1). */}
   <svg class="myc-defs" width="0" height="0" aria-hidden="true">
     <defs>
+      {
+        look === 'glow' && (
+          <>
+            {Object.entries(gradients).map(([key, stops]) => (
+              <linearGradient id={gradId(key)}>
+                {stops.map(([c, at]) => <stop offset={at} stop-color={c} />)}
+              </linearGradient>
+            ))}
+            <filter id="glow-halo" x="-100%" y="-100%" width="300%" height="300%">
+              <feGaussianBlur stdDeviation="11" />
+            </filter>
+            <filter id="glow-soft">
+              <feGaussianBlur stdDeviation="0.7" />
+            </filter>
+          </>
+        )
+      }
       <g id="usmap">
         <path d={us.land} fill="currentColor" fill-opacity="0.03" stroke="none" />
         <path
@@ -121,17 +142,6 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
                 />
               </g>
             ))}
-            {art.dots && (
-              <path
-                d={art.dots}
-                vector-effect="non-scaling-stroke"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-                stroke-opacity="0.45"
-                stroke-linecap="round"
-              />
-            )}
             <path
               d={art.outline}
               pathLength="1"
@@ -150,7 +160,7 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
     </defs>
   </svg>
 
-  {drawings.map((d) => <MyceliumNet {...d} open={focus} />)}
+  {(look === 'glow' ? glowDrawings : drawings).map((d) => <MyceliumNet {...d} open={focus} look={look} />)}
 
   {/* The way in: the record asks for a silo to play (its buttons start the
       music and break the nodes out); this enters without sound. */}
@@ -268,7 +278,7 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
     stroke-dashoffset: 0;
   }
 
-  /* backdrops (DeCamp's map, Silo Recording's silo): hidden until the node
+  /* backdrops (Decamp's map, Silo Recording's silo): hidden until the node
      opens. Colour and dash offset are inherited by the paths inside the <use>. */
   .myc .backdrop {
     color: var(--c);
@@ -305,6 +315,31 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   }
   .myc .bridge.open .bridge-lines path {
     stroke-dashoffset: 0;
+  }
+  /* from each end on to its silo's node: there while that silo is closed, in
+     step with its colony folding or growing over the same ground */
+  .myc .bridge-tail {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.6s ease 1.1s;
+  }
+  .myc .bridge-tail path {
+    fill: none;
+    stroke: var(--c);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .myc .bridge[data-from='a'] .bridge-tail[data-end='b'],
+  .myc .bridge[data-from='b'] .bridge-tail[data-end='a'] {
+    opacity: 0.8;
+    transition: opacity 0.6s ease 2.4s;
+  }
+  .myc .bridge.carried[data-from] .bridge-tail {
+    transition-delay: 0.4s;
+  }
+  .myc .bridge.carried[data-from='a'] .bridge-tail[data-end='a'],
+  .myc .bridge.carried[data-from='b'] .bridge-tail[data-end='b'] {
+    transition-delay: 1.2s;
   }
   .myc .bridge-hit {
     fill: none;
@@ -468,6 +503,18 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
     stroke: var(--c);
     stroke-width: 1.6;
   }
+  .myc .tip-icon {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  .myc .tip-icon-core {
+    fill: var(--c);
+  }
+  .myc .tip:hover .tip-icon,
+  .myc .tip:focus-visible .tip-icon {
+    transform: scale(1.08);
+  }
   .myc .tip-label {
     font-family: var(--f-mono);
     font-size: 15px;
@@ -536,7 +583,7 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   .myc .tall .open .node-label.above {
     transform: translateY(20.8px);
   }
-  /* DeCamp sits on Chicago on the whole US map, with Kalamazoo just next
+  /* Decamp sits on Chicago on the whole US map, with Kalamazoo just next
      door, so it shrinks further: to a big dot on the small phone map */
   .myc .wide .open[data-node='decamp'] .node-body {
     transform: scale(0.38);
@@ -549,7 +596,7 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   }
   /* its name moves to the empty map west of Chicago, clear of the cities */
   .myc .tall .open[data-node='decamp'] .node-label.below {
-    transform: translate(-82px, -83px);
+    transform: translate(-114px, -83px);
   }
   /* Silo Recording's name goes above its node, clear of the three silos */
   .myc .wide .open[data-node='recording'] .node-label.below {
@@ -558,12 +605,28 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   .myc .tall .open[data-node='recording'] .node-label.below {
     transform: translateY(-135px);
   }
-  /* Platforms' willow grows up out of its node, so its name drops below */
+  /* Platforms' node is the willow's seed: it shrinks at the middle of the
+     canopy, and its name goes under the whole tree */
+  .myc .open[data-node='creators'] .node-body {
+    transform: scale(0.5);
+  }
   .myc .wide .open[data-node='creators'] .node-label.above {
-    transform: translateY(118px);
+    transform: translateY(262px);
   }
   .myc .tall .open[data-node='creators'] .node-label.above {
-    transform: translateY(142px);
+    transform: translateY(268px);
+  }
+  /* Sandbox's name goes above its box */
+  .myc .wide .open[data-node='label'] .node-label.above {
+    transform: translateY(-68px);
+  }
+  .myc .tall .open[data-node='label'] .node-label.above {
+    transform: translateY(-48px);
+  }
+  /* left behind along a thread: it holds its place until we're on our way */
+  .myc .leaving .node-body,
+  .myc .leaving .node-label {
+    transition-delay: 0.675s;
   }
   .myc .enter-wrap {
     position: absolute;
@@ -720,6 +783,14 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   .myc .dimmed {
     opacity: 0.07;
     pointer-events: none;
+  }
+  /* a silo tied to the open one: the thread leads to it, and it can be clicked */
+  .myc .linked.dimmed {
+    opacity: 0.55;
+    pointer-events: auto;
+  }
+  .myc .linked.dimmed .node-label {
+    opacity: 0.2;
   }
   .myc .focus {
     position: absolute;

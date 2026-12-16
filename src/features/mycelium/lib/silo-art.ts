@@ -23,8 +23,8 @@ const silos = [
  * its name hung just below the rim (`drop`). In project order. */
 export const siloSlots: (Pt & { drop: number })[] = silos.map((s) => ({ x: s.x, y: s.y, drop: s.r }));
 
-export function siloArt(seed = 3): Art {
-  const { sketch, arc } = sketcher(seed);
+export function siloArt(hand = 1, seed = 3): Art {
+  const { sketch, arc } = sketcher(seed, hand);
   const outline: string[] = [];
   const detail: string[] = [];
   const body: string[] = [];

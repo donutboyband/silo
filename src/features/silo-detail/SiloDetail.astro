@@ -1,12 +1,9 @@
 ---
 // One silo's page, shown beside its colony on the homepage drawing: its name,
-// description, sign-up box and follow icons, then its projects. One narrow
-// column, scaled down by --fit until it fits on screen.
+// description, then its projects. (Email sign-up and social accounts are
+// Decamp-wide, in the top bar.) One narrow column, scaled down by --fit until it fits on screen.
 import type { Pillar } from '@shared/content/catalog';
-import { socialMenus, accountFor } from '@shared/content/social-menus';
-import SocialIcon from '@shared/ui/SocialIcon.astro';
 import { linkAttrs } from '@shared/lib/links';
-import SignupRow from '@shared/ui/signup/SignupRow.astro';
 
 interface Props {
   p: Pillar;
@@ -20,33 +17,8 @@ const { p, projects = true } = Astro.props;
 <h2 class="panel-title" id={`focus-${p.key}-title`}>{p.name}</h2>
 
 <div class="panel-intro">
-  <p class="panel-desc">{p.desc}</p>
-
-  {/* Sign up and follow, just for this silo. Placeholder: sends nothing yet. */}
-  <div class="optin">
-    <form class="optin-form" novalidate>
-      <p class="optin-title">Get {p.name} updates</p>
-      <input type="hidden" name="list" value={p.key} />
-      <SignupRow id={`focus-optin-${p.key}`} tone="on-colour" />
-    </form>
-
-    <div class="follow">
-      <span class="follow-label">Follow</span>
-      {socialMenus.map((m) => {
-        const acct = accountFor(m, p.socialName);
-        const name = `${p.socialName} on ${m.title}`;
-        return acct?.url ? (
-          <a class="follow-icon" {...linkAttrs(acct.url)} aria-label={name}>
-            <SocialIcon kind={m.id} />
-          </a>
-        ) : (
-          <span class="follow-icon soon-icon" role="img" aria-label={`${name}, coming soon`} title="Coming soon">
-            <SocialIcon kind={m.id} />
-          </span>
-        );
-      })}
-    </div>
-  </div>
+  {/* a blank line in the copy starts a new paragraph */}
+  {p.desc.split('\n\n').map((para) => <p class="panel-desc">{para}</p>)}
 </div>
 
 {projects && (
@@ -75,11 +47,6 @@ const { p, projects = true } = Astro.props;
 )}
 
 </div>
-<script>
-  import { wireSignup } from '@shared/ui/signup/signup';
-  document.querySelectorAll<HTMLFormElement>('.optin-form').forEach((form) => wireSignup(form));
-</script>
-
 <style>
   /* Sizes scale by --fit (1 = full size), which the page lowers step by step
      until the whole panel fits on screen without scrolling. */
@@ -108,46 +75,6 @@ const { p, projects = true } = Astro.props;
     font-weight: 600;
     line-height: 1.25;
     font-variation-settings: 'wdth' 100;
-  }
-
-  .optin {
-    padding: calc(12px * var(--f));
-    border: 2px solid var(--bg);
-    font-variation-settings: 'wdth' 100;
-  }
-  .optin-title {
-    margin: 0 0 calc(10px * var(--f));
-    font-size: calc(14px * var(--f));
-    font-weight: 800;
-    text-transform: uppercase;
-  }
-  .follow {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-top: calc(10px * var(--f));
-    padding-top: calc(8px * var(--f));
-    border-top: 1px solid rgb(0 0 0 / 0.25);
-  }
-  .follow-label {
-    margin-right: auto;
-    font-size: calc(14px * var(--f));
-    font-weight: 800;
-    text-transform: uppercase;
-  }
-  .follow-icon {
-    display: inline-flex;
-  }
-  .follow-icon :global(svg) {
-    width: calc(24px * var(--f));
-    height: calc(24px * var(--f));
-  }
-  a.follow-icon:hover {
-    color: var(--fg);
-  }
-  .soon-icon {
-    opacity: 0.4;
-    cursor: default;
   }
 
   .items {

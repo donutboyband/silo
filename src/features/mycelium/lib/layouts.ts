@@ -1,13 +1,13 @@
 // The two homepage drawings: a wide one, and a tall one for phones (CSS shows
 // one). Each says where the four nodes sit, how far their roots reach, and
-// where DeCamp's US map goes.
+// where Decamp's US map goes.
 import { pillars } from '@shared/content/catalog';
 import { grow, type Network } from './grow';
-import { sandboxSlots } from './sandbox-art';
+import { boxSlots, ICON_R } from './box-art';
 import { siloSlots } from './silo-art';
 import { BUTTON_RING } from './jukebox-art';
 
-/** DeCamp's base: its node sits on Chicago on the map. */
+/** Decamp's base: its node sits on Chicago on the map. */
 const CHICAGO: [number, number] = [41.8781, -87.6298];
 
 export interface Drawing {
@@ -17,7 +17,8 @@ export interface Drawing {
   ring: number;
 }
 
-export const drawings: Drawing[] = [
+/** calm: smooth hairline curves in place of the wandering hyphae (the glow look) */
+const build = (calm: boolean): Drawing[] => [
   {
     id: 'wide',
     net: grow(pillars, {
@@ -31,14 +32,15 @@ export const drawings: Drawing[] = [
       ],
       reach: [150, 205],
       seed: 7,
+      calm,
       nodeR: 42,
-      // DeCamp sits on Chicago, its base, on the whole US map (the view zooms
-      // to fit the map when DeCamp opens)
+      // Decamp sits on Chicago, its base, on the whole US map (the view zooms
+      // to fit the map when Decamp opens)
       maps: { decamp: { s: 0.75, center: CHICAGO } },
       // in the open middle, between the four nodes
       jukebox: { x: 492, y: 318, s: 0.82, ring: BUTTON_RING },
-      art: { recording: { id: 'silo-art', s: 0.62, spots: siloSlots }, label: { id: 'sandbox-art', s: 1, spots: sandboxSlots } },
-      // Platforms' mycelium grows up into a willow
+      art: { recording: { id: 'silo-art', s: 0.62, spots: siloSlots }, label: { id: 'box-art', s: 1, spots: boxSlots, icon: ICON_R } },
+      // Platforms grows into a willow
       tree: { creators: { s: 1.25 } },
     }),
     ring: 120,
@@ -56,18 +58,21 @@ export const drawings: Drawing[] = [
       ],
       reach: [115, 150],
       seed: 11,
+      calm,
       nodeR: 52,
       charW: 13.2,
       labels: 'stack',
       maps: { decamp: { s: 0.6, center: CHICAGO } },
-      // on the right, between DeCamp and Sandbox
+      // on the right, between Decamp and Sandbox
       jukebox: { x: 455, y: 700, s: 0.95, ring: BUTTON_RING },
-      art: { recording: { id: 'silo-art', s: 0.72, spots: siloSlots }, label: { id: 'sandbox-art', s: 0.74, spots: sandboxSlots } },
-      tree: { creators: { s: 1.1 } },
+      art: { recording: { id: 'silo-art', s: 0.72, spots: siloSlots }, label: { id: 'box-art', s: 0.9, spots: boxSlots, icon: ICON_R } },
+      tree: { creators: { s: 1.2 } },
     }),
     ring: 130,
   },
 ];
+export const drawings = build(false);
+export const glowDrawings = build(true);
 
 // The way in: the four discs start tucked into the record (the jukebox),
 // small and unseen, then burst out of it to their places once a silo's music

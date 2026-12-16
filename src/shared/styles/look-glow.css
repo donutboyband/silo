@@ -1,0 +1,226 @@
+/* TRIAL: the "glow" look, at /try/glow/. Blocks of blurred colour on black,
+   hairline grey curves, small quiet type in braces. Everything here sits under
+   [data-look='glow'], so the real site is untouched. */
+[data-look='glow'] {
+  --bg: #050505;
+  --fg: #e9e6e1;
+  --dim: #8b8985;
+  --line: #bdbab4;
+  --g-recording: linear-gradient(90deg, #a08c62, #b8682f 24%, #c04712 50%, #7d3f26 76%, #4f86a6);
+  --g-decamp: linear-gradient(90deg, #7a72bd, #a19bb6 34%, #dcd6a4 72%, #f0e8b4);
+  --g-creators: linear-gradient(90deg, #d0a0ac, #b28c83 34%, #567a2c 64%, #34530f);
+  --g-label: linear-gradient(90deg, #cfa2c4, #8f88de 36%, #3560d0 70%, #1f4fb4);
+}
+
+/* ---------- header ---------- */
+html[data-look='glow'] body .site-main {
+  padding-top: 18px;
+}
+html[data-look='glow'] body .about-btn {
+  align-items: baseline;
+  font-size: 17px !important;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+}
+html[data-look='glow'] body .about-btn .name {
+  font-size: 17px !important;
+  font-variation-settings: 'wdth' 100;
+}
+html[data-look='glow'] body .about-btn .name::before {
+  content: '{';
+}
+html[data-look='glow'] body .about-btn .name::after {
+  content: '}';
+}
+html[data-look='glow'] body .about-btn .tag {
+  order: 2;
+  flex-direction: row;
+  margin: 0 0 0 1.4em !important;
+  padding: 0;
+  align-self: baseline;
+  font-size: 11px !important;
+  font-weight: 400;
+}
+html[data-look='glow'] body .top-link {
+  font-size: 11px !important;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  font-variation-settings: 'wdth' 100;
+}
+html[data-look='glow'] body .ticker {
+  margin-top: 18px;
+  background: none;
+  border-color: #1b1b1a;
+  opacity: 0.45;
+}
+
+html[data-look='glow'] body .silo-detail .more {
+  font-size: 12px;
+  font-weight: 400;
+  border-bottom-width: 1px;
+}
+
+@media (max-width: 520px) {
+  html[data-look='glow'] body h1 {
+    padding-top: 30px;
+  }
+}
+
+/* ---------- the drawing ---------- */
+html[data-look='glow'] body .myc .wide {
+  max-width: min(1200px, calc((100svh - 150px) * 1.613));
+}
+html[data-look='glow'] body .myc .web path,
+html[data-look='glow'] body .myc .hyphae path,
+html[data-look='glow'] body .myc .bridge-tail path,
+html[data-look='glow'] body .myc .jb-thread path {
+  stroke: var(--line);
+}
+html[data-look='glow'] body .myc .web path {
+  stroke-width: 0.85;
+  stroke-opacity: 0.55;
+}
+html[data-look='glow'] body .myc .backdrop {
+  color: #a5a29c;
+}
+html[data-look='glow'] body .myc .halo {
+  opacity: 0.55;
+  pointer-events: none;
+}
+html[data-look='glow'] body .myc .node-label,
+html[data-look='glow'] body .myc .tip-label {
+  fill: #c9c6c0;
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  stroke-width: 3px;
+  font-variation-settings: 'wdth' 100;
+}
+html[data-look='glow'] body .myc .tip-label {
+  font-size: 10px;
+}
+html[data-look='glow'] body .myc .tall .node-label {
+  font-size: 18px;
+}
+html[data-look='glow'] body .myc .tall .tip-label {
+  font-size: 14px;
+}
+html[data-look='glow'] body .myc .jb-btn-mark,
+html[data-look='glow'] body .myc .jb-label-mark {
+  display: none;
+}
+html[data-look='glow'] body .myc .jb-btn[data-play='recording'] .jb-btn-core,
+html[data-look='glow'] body .myc[data-playing='recording'] .jb-label {
+  fill: url('#glow-recording');
+}
+html[data-look='glow'] body .myc .jb-btn[data-play='decamp'] .jb-btn-core,
+html[data-look='glow'] body .myc[data-playing='decamp'] .jb-label {
+  fill: url('#glow-decamp');
+}
+html[data-look='glow'] body .myc .jb-btn[data-play='creators'] .jb-btn-core,
+html[data-look='glow'] body .myc[data-playing='creators'] .jb-label {
+  fill: url('#glow-creators');
+}
+html[data-look='glow'] body .myc .jb-btn[data-play='label'] .jb-btn-core,
+html[data-look='glow'] body .myc[data-playing='label'] .jb-label {
+  fill: url('#glow-label');
+}
+html[data-look='glow'] body .myc .jb-now,
+html[data-look='glow'] body .myc .jb-prompt,
+html[data-look='glow'] body .myc .enter {
+  font-weight: 400;
+}
+
+/* ---------- a silo's page: a tall block of its colour, the words beside it ---------- */
+html[data-look='glow'] body .myc .focus {
+  --band: clamp(90px, 10vw, 160px);
+  background: var(--bg);
+  color: var(--fg);
+  padding: 6px 24px 24px;
+  padding-right: calc(var(--band) + 28px);
+}
+html[data-look='glow'] body .myc .focus::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: var(--band);
+  background: var(--g);
+  box-shadow: 0 0 60px -6px var(--c);
+}
+html[data-look='glow'] body .myc .focus[data-pillar='recording'] {
+  --g: var(--g-recording);
+  --c: #8f3f18;
+}
+html[data-look='glow'] body .myc .focus[data-pillar='decamp'] {
+  --g: var(--g-decamp);
+  --c: #8f8a86;
+}
+html[data-look='glow'] body .myc .focus[data-pillar='creators'] {
+  --g: var(--g-creators);
+  --c: #5d6b45;
+}
+html[data-look='glow'] body .myc .focus[data-pillar='label'] {
+  --g: var(--g-label);
+  --c: #4660b8;
+}
+html[data-look='glow'] body .myc .focus[data-pillar='recording'],
+html[data-look='glow'] body .myc .focus[data-pillar='creators'] {
+  padding-right: 24px;
+  padding-left: calc(var(--band) + 28px);
+}
+html[data-look='glow'] body .myc .focus[data-pillar='recording']::before,
+html[data-look='glow'] body .myc .focus[data-pillar='creators']::before {
+  inset: 0 auto 0 0;
+}
+html[data-look='glow'] body .myc .focus-back {
+  margin-bottom: 40px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--dim);
+}
+html[data-look='glow'] body .silo-detail .panel-title {
+  font-size: calc(clamp(24px, 2.1vw, 34px) * var(--f));
+  font-weight: 300;
+  line-height: 1.1;
+  text-transform: none;
+}
+html[data-look='glow'] body .silo-detail .panel-desc {
+  font-size: calc(14px * var(--f));
+  font-weight: 300;
+  line-height: 1.6;
+  color: #bdbab4;
+}
+html[data-look='glow'] body .silo-detail .items {
+  margin-top: calc(36px * var(--f));
+  border-top: 1px solid #2b2a28;
+}
+html[data-look='glow'] body .silo-detail .items li {
+  border-bottom: 1px solid #2b2a28;
+}
+html[data-look='glow'] body .silo-detail .item {
+  gap: 6px;
+  padding: calc(14px * var(--f)) 0;
+}
+html[data-look='glow'] body .silo-detail .item-name {
+  font-size: calc(14px * var(--f));
+  font-weight: 400;
+  line-height: 1.2;
+  font-variation-settings: 'wdth' 100;
+}
+html[data-look='glow'] body .silo-detail .item-desc {
+  font-size: calc(12px * var(--f));
+  font-weight: 300;
+  color: var(--dim);
+}
+@media (max-width: 640px) {
+  html[data-look='glow'] body .myc .focus,
+  html[data-look='glow'] body .myc .focus[data-pillar] {
+    padding: 190px 20px 48px;
+  }
+  html[data-look='glow'] body .myc .focus::before,
+  html[data-look='glow'] body .myc .focus[data-pillar]::before {
+    inset: 0 20px auto;
+    width: auto;
+    height: 160px;
+  }
+}

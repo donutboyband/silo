@@ -16,8 +16,8 @@ export const BUTTON_R = 12;
 
 const circle = (arc: ReturnType<typeof sketcher>['arc'], r: number, n = 24): Pt[] => arc(0, 0, r, r, 0, Math.PI * 2, n);
 
-export function jukeboxArt(seed = 9): Art {
-  const { sketch, arc } = sketcher(seed);
+export function jukeboxArt(hand = 1, seed = 9): Art {
+  const { sketch, arc } = sketcher(seed, hand);
   const outline: string[] = [];
   const detail: string[] = [];
 

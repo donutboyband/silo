@@ -1,10 +1,10 @@
 ---
-// DeCamp one-sheet (v.1), rebuilt from DeCamp_OneSheet.pdf. Placeholder until
-// DeCamp has a fuller page.
+// Decamp one-sheet (v.1), rebuilt from DeCamp_OneSheet.pdf. Placeholder until
+// Decamp has a fuller page.
 import { Picture } from 'astro:assets';
 import Base from '@shared/layouts/Base.astro';
 import { label, pillars, about, decamp } from '@shared/content/catalog';
-import { socialMenus, accountFor } from '@shared/content/social-menus';
+import { socialMenus } from '@shared/content/social-menus';
 import { linkAttrs } from '@shared/lib/links';
 import { routes } from '@shared/content/routes';
 import mountainStudio from './images/mountain-studio.jpg';
@@ -13,15 +13,15 @@ import organWindow from './images/organ-window.jpg';
 const issues = pillars.find((p) => p.key === 'decamp')!.items;
 const site = issues.find((it) => it.url?.startsWith('http'))?.url;
 const social = [
-  ...socialMenus.map((m) => ({ name: m.title, url: accountFor(m, 'DeCamp')?.url })),
+  ...socialMenus.map((m) => ({ name: m.title, url: m.account.url })),
   { name: 'Substack', url: decamp.substack },
 ];
 ---
 
 <Base
-  title={`DeCamp · ${label.name}`}
+  title={`Decamp Mag · ${label.name}`}
   preloadFont={false}
-  description="DeCamp is a traveling music collective: a new location every issue, two issues a year. Each issue is a four-song EP on vinyl and a print zine."
+  description="Decamp is a traveling music collective: a new location every issue, two issues a year. Each issue is a four-song EP on vinyl and a print zine."
 >
   <div class="page">
     <a class="back" href={routes.silo('decamp')}>← {label.name}</a>
@@ -29,7 +29,7 @@ const social = [
     <article class="sheet">
       <header class="bar">
         <span class="motto">Beautiful music in beautiful spaces.</span>
-        <h1 class="logo">DeCAMP</h1>
+        <h1 class="logo">Decamp</h1>
         <span class="meta">2026 <span>One-Sheet</span></span>
       </header>
 
@@ -50,7 +50,7 @@ const social = [
           <h2 class="lede">A new location every issue. Two issues a year.</h2>
           <hr />
           <p>
-            DeCamp is a traveling music collective. Twice a year, a small group of musicians, an
+            Decamp is a traveling music collective. Twice a year, a small group of musicians, an
             engineer, a producer, and a creative director packs up and goes to a place chosen for
             its culture, its music history, its energy. We rent a house, set up a mobile studio, and
             spend a week writing and recording a four-song EP.
@@ -158,7 +158,7 @@ const social = [
             <li>Creative Director / Photographer</li>
           </ul>
           <p class="notes">
-            A core founding team anchors every DeCamp, with rotating collaborators and at least one
+            A core founding team anchors every Decamp, with rotating collaborators and at least one
             local musician from the destination joining each residency.
           </p>
         </div>
@@ -206,7 +206,7 @@ const social = [
           <div>
             <h2 class="label small">▪ Contact</h2>
             <p>{about.team[0].name}</p>
-            <p><a href={`mailto:${label.contact}?subject=DeCamp`}>{label.contact}</a></p>
+            <p><a href={`mailto:${label.contact}?subject=Decamp`}>{label.contact}</a></p>
           </div>
           <div>
             <h2 class="label small">▪ Social</h2>
@@ -230,7 +230,7 @@ const social = [
       </footer>
 
       <div class="bar fine">
-        <span>© DeCamp {label.year}</span>
+        <span>© Decamp {label.year}</span>
         <span>One-Sheet · v.1</span>
       </div>
     </article>

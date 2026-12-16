@@ -9,19 +9,21 @@ interface Props {
   p: Pillar;
   /** open on load (the page is this silo's URL) */
   open?: boolean;
+  /** put before the URL (a trial look's own address) */
+  base?: string;
 }
-const { p, open = false } = Astro.props;
+const { p, open = false, base = '' } = Astro.props;
 ---
 
 <aside
   class="focus"
   id={`focus-${p.key}`}
   data-pillar={p.key}
-  data-url={routes.silo(p.key)}
+  data-url={base + routes.silo(p.key)}
   data-title={titleFor(p)}
   hidden={!open}
   aria-labelledby={`focus-${p.key}-title`}
 >
-  <a class="focus-back" href={routes.home} data-focus-back>← All silos</a>
+  <a class="focus-back" href={base + routes.home} data-focus-back>← All silos</a>
   <slot />
 </aside>

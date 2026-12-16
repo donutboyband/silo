@@ -1,9 +1,10 @@
-// Hand-drawn lines for the lo-fi backdrops (the silo, the sandbox): each line
+// Hand-drawn lines for the lo-fi backdrops (the silos, the record): each line
 // is broken into short steps that wander a little. Seeded, so a drawing comes
 // out the same on every build.
 import { rng, poly, type Pt } from './grow';
 
-export function sketcher(seed: number) {
+/** hand: how much the lines wander, 1 as drawn, 0 ruler-straight */
+export function sketcher(seed: number, hand = 1) {
   const rand = rng(seed);
 
   /** A wobbly line through pts. */
@@ -17,8 +18,8 @@ export function sketcher(seed: number) {
         const t = s / n;
         const end = s === n;
         out.push({
-          x: a.x + (p.x - a.x) * t + (end ? 0 : (rand() - 0.5) * 2 * wobble),
-          y: a.y + (p.y - a.y) * t + (end ? 0 : (rand() - 0.5) * 2 * wobble),
+          x: a.x + (p.x - a.x) * t + (end ? 0 : (rand() - 0.5) * 2 * wobble * hand),
+          y: a.y + (p.y - a.y) * t + (end ? 0 : (rand() - 0.5) * 2 * wobble * hand),
         });
       }
     });
@@ -43,8 +44,6 @@ export interface Art {
   outline: string;
   /** fainter lines that fade in with it */
   detail: string;
-  /** dots (sand and the like), drawn as round caps */
-  dots?: string;
   /** lines that turn slowly about a centre (the silos' seams): one full turn
    * every `dur` seconds, clockwise when dir is 1 */
   spin?: { cx: number; cy: number; d: string; dur: number; dir: number }[];

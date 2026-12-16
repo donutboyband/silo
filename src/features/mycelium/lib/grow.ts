@@ -7,6 +7,7 @@
 
 import type { Pillar, PillarKey } from '@shared/content/catalog';
 import { placeOnMap } from './usmap';
+import { CANOPY_R, willow } from './willow';
 
 export type Pt = { x: number; y: number };
 
@@ -36,6 +37,8 @@ export interface Tip {
   /** the project's own website, if it has one and is out: the dot opens it */
   url?: string;
   soon?: boolean;
+  /** its app icon, shown in place of the dot, and half its width */
+  icon?: { href: string; r: number };
   delay: number;
 }
 
@@ -46,7 +49,7 @@ export interface Node {
   y: number;
   /** where the node's name sits, relative to its centre */
   labelDy: number;
-  /** a drawing behind the colony, shown while it's open: DeCamp's US map
+  /** a drawing behind the colony, shown while it's open: Decamp's US map
    * (placed by its top-left corner) or Silo Recording's silo (by the node) */
   backdrop?: { id: string; x: number; y: number; s: number };
   lines: Line[];
@@ -59,6 +62,9 @@ export interface Bridge {
   a: { node: PillarKey; name: string; x: number; y: number };
   b: { node: PillarKey; name: string; x: number; y: number };
   lines: Line[];
+  /** each end's way on from the project to its silo's node, shown while that
+   * silo is closed so the thread is never left hanging */
+  tails: { a: Line[]; b: Line[] };
   /** the main thread alone, for the click target */
   hit: string;
 }
@@ -126,20 +132,23 @@ export function grow(
     /** radius of the node discs (they carry the silo marks) */
     nodeR?: number;
     labels?: 'side' | 'stack';
+    /** smooth hairline curves in place of the wandering hyphae */
+    calm?: boolean;
     /** per silo: a drawing (by its id in Mycelium.astro) centred on the node,
      * at scale s. spots: where its projects sit in the drawing, in order
      * (a spot's `drop`: how far below it, in the drawing's units, its name
      * hangs, e.g. clear of the silo it sits in the middle of)
-     * (relative to the node, before scaling), e.g. Sandbox's toys. */
-    art?: Partial<Record<PillarKey, { id: string; s: number; spots?: (Pt & { drop?: number })[] }>>;
+     * (relative to the node, before scaling), e.g. in Sandbox's box.
+     * icon: half the width of the projects' app icons, before scaling. */
+    art?: Partial<Record<PillarKey, { id: string; s: number; spots?: (Pt & { drop?: number })[]; icon?: number }>>;
     /** the jukebox (a record): where it sits, its scale, and how far out
      * (before scaling) the silo buttons sit round it */
     jukebox?: { x: number; y: number; s: number; ring: number };
     /** per silo: a US map its places land on, at scale s, placed so the
      * node sits on `center` [lat, lon]. */
     maps?: Partial<Record<PillarKey, { s: number; center: [number, number] }>>;
-    /** per silo: its hyphae grow up into a weeping tree (Platforms: a
-     * willow), at scale s, its projects at the ends of two limbs */
+    /** per silo: it grows into a willow (Platforms; see willow.ts), at
+     * scale s, its first two projects on the drawing's spots */
     tree?: Partial<Record<PillarKey, { s: number }>>;
   },
 ): Network {
@@ -225,6 +234,32 @@ export function grow(
     }
   }
 
+  /** A smooth curve from a to b, bowed to one side by k of its length. */
+  const bow = (a: Pt, b: Pt, k: number) => {
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const c1 = { x: a.x + dx * 0.2 - dy * k, y: a.y + dy * 0.2 + dx * k };
+    const c2 = { x: a.x + dx * 0.75 - dy * k * 0.7, y: a.y + dy * 0.75 + dx * k * 0.7 };
+    const at = (t: number): Pt => {
+      const [p, q, r, s] = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t * t * (1 - t), t ** 3];
+      return { x: p * a.x + q * c1.x + r * c2.x + s * b.x, y: p * a.y + q * c1.y + r * c2.y + s * b.y };
+    };
+    return { d: `M${P(a)}C${P(c1)} ${P(c2)} ${P(b)}`, at };
+  };
+
+  // the calm web: every node tied to the others and to two bare meeting
+  // points, the lines fanning out of the corner of its tile
+  if (layout.calm) {
+    web.length = 0;
+    const meet = h > w ? [{ x: w * 0.36, y: h * 0.49 }, { x: w * 0.68, y: h * 0.42 }] : [{ x: w * 0.4, y: h * 0.62 }, { x: w * 0.58, y: h * 0.4 }];
+    const corner = (o: Pt, to: Pt): Pt => ({ x: o.x + Math.sign(to.x - o.x) * nodeR * 0.6, y: o.y + Math.sign(to.y - o.y) * nodeR * 0.55 });
+    at.forEach((o, i) => {
+      const c = pillars[i].key;
+      for (const m of meet) for (const k of [-0.34, -0.12, 0.2]) web.push({ d: bow(corner(o, center), m, k).d, w: 0.7, o: 0.42, c });
+      at.slice(i + 1).forEach((q, j) => web.push({ d: bow(corner(o, center), corner(q, center), j % 2 ? 0.28 : -0.22).d, w: 0.7, o: 0.36, c }));
+    });
+    web.push({ d: bow(meet[0], meet[1], 0.2).d, w: 0.7, o: 0.4, c: pillars[0].key });
+  }
+
   // ---------------------------------------------------------------- strands
   // A colony's threads look like the web: each project is reached by a hypha
   // that wanders toward it, and hair-fine forks branch off it as it goes.
@@ -294,6 +329,18 @@ export function grow(
    * Perforated for a project still to come. Returns how long it takes. */
   function strand(out: Line[], a: Pt, b: Pt, soon: boolean, delay: number, avoid: Pt[], hairs = 1) {
     const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (layout.calm) {
+      // a few curves between the same two ends, the clearest one strongest
+      const room = (k: number) => {
+        const c = bow(a, b, k);
+        const pts = [0.25, 0.4, 0.5, 0.6, 0.75].map(c.at);
+        return Math.min(60, ...pts.flatMap((p) => avoid.map((q) => Math.hypot(p.x - q.x, p.y - q.y)))) - Math.abs(k) * 12;
+      };
+      const ks = [0.16, -0.16, 0.3, -0.3, 0.45, -0.45].sort((p, q) => room(q) - room(p));
+      const dur = 600 + len * 2;
+      [ks[0], ks[0] * 0.45, ks[0] * 1.5].forEach((k, i) => out.push({ d: bow(a, b, k).d, w: i ? 0.6 : 0.9, o: i ? 0.4 : 0.9, delay: delay + i * 90, dur }));
+      return dur;
+    }
     const n = Math.max(6, Math.round(len / 5));
     const walk = () => {
       let p = a;
@@ -340,78 +387,6 @@ export function grow(
     return dur;
   }
 
-  // ---------------------------------------------------------------- the willow
-  // A colony that grows as a tree (Platforms): its hyphae rise from the node
-  // as a trunk, split into limbs that fan up and out, split again and again
-  // into finer threads, and the finest fall back down, weeping. The same
-  // wandering steps, forks and draw-in as every other strand; nothing is
-  // drawn but mycelium. Its own random stream, so nothing else changes.
-  function willow(out: Line[], o: Pt, s: number, start: number) {
-    const tr = rng(layout.seed + 303);
-    const LIMBS = 6;
-    /** where each limb ends and when it gets there: projects sit here */
-    const ends: { pt: Pt; at: number }[] = [];
-
-    /** a thread from `from` heading `ang`; `droop` pulls it down as it goes */
-    function walk(from: Pt, ang: number, len: number, wobble: number, droop: number) {
-      const pts: Pt[] = [from];
-      let p = from;
-      let a = ang;
-      for (let d = 0; d < len; d += 5) {
-        a += (tr() - 0.5) * wobble;
-        a += wrap(Math.PI / 2 - a) * droop * (d / len);
-        p = polar(p, a, 5);
-        pts.push(p);
-      }
-      const last = pts.length > 1 ? Math.atan2(p.y - pts[pts.length - 2].y, p.x - pts[pts.length - 2].x) : ang;
-      return { pts, end: p, ang: last };
-    }
-
-    // depth 3: limbs, 2: branches, 1: twigs, 0: the hanging strands
-    const WIDTH = [0.5, 0.75, 1.05, 1.5];
-    const OPAC = [0.55, 0.7, 0.85, 0.95];
-    const DROOP = [0.36, 0.08, 0.04, 0.015];
-    function branch(from: Pt, ang: number, len: number, depth: number, delay: number, limb: number) {
-      const { pts, end, ang: a } = walk(from, ang, len, depth ? 0.26 : 0.2, DROOP[depth]);
-      const dur = 220 + len * 5;
-      out.push({ d: poly(pts), w: WIDTH[depth], o: OPAC[depth], delay, dur });
-      if (depth === 3) ends[limb] = { pt: end, at: delay + dur };
-      // hair-fine forks off the thicker threads, like every strand
-      if (depth >= 2 || (depth === 1 && tr() < 0.5)) {
-        for (let k = 4; k < pts.length - 2; k += 4 + Math.floor(tr() * 4)) {
-          if (tr() < 0.5) continue;
-          const dir = Math.atan2(pts[k].y - pts[k - 1].y, pts[k].x - pts[k - 1].x);
-          const side = (tr() < 0.5 ? -1 : 1) * (0.5 + tr() * 0.4);
-          const hair = walk(pts[k], dir + side, (8 + tr() * 10) * s, 0.3, 0.2);
-          out.push({ d: poly(hair.pts), w: 0.45, o: 0.5, delay: delay + (k / pts.length) * dur, dur: 300 });
-        }
-      }
-      if (depth === 0) return;
-      // not every twig weeps, and those that do let down one or two strands
-      const kids = depth === 3 ? 2 + Math.floor(tr() * 2) : depth === 1 ? Math.floor(tr() * 2.6) : tr() < 0.4 ? 3 : 2;
-      for (let k = 0; k < kids; k++) {
-        const spread = (k - (kids - 1) / 2) * (0.35 + tr() * 0.4) + (tr() - 0.5) * 0.3;
-        // the hanging strands are long: a willow's curtain
-        const next = depth === 1 ? len * (0.9 + tr() * 2) : len * (0.55 + tr() * 0.35);
-        branch(end, a + spread, next, depth - 1, delay + dur, limb);
-      }
-    }
-
-    // the trunk: straight up out of the node, a little lean, thickest of all
-    const tLen = (52 + tr() * 14) * s;
-    const trunk = walk(polar(o, -Math.PI / 2, nodeR * 0.55), -Math.PI / 2 + (tr() - 0.5) * 0.25, tLen, 0.14, 0);
-    const tDur = 250 + tLen * 5;
-    out.push({ d: poly(trunk.pts), w: 2.1, o: 0.95, delay: start, dur: tDur });
-    // the limbs fan from straight-ish up to well out to each side
-    for (let l = 0; l < LIMBS; l++) {
-      const t = l / (LIMBS - 1) - 0.5;
-      const ang = -Math.PI / 2 + t * 2.2 + (tr() - 0.5) * 0.45;
-      const len = (50 - Math.abs(t) * 18 + tr() * 32) * s;
-      branch(trunk.end, ang, len, 3, start + tDur * 0.9, l);
-    }
-    return ends;
-  }
-
   // ---------------------------------------------------------------- the nodes
   const nodes: Node[] = pillars.map((p, i) => {
     const o = at[i];
@@ -427,38 +402,35 @@ export function grow(
     const box = layout.maps?.[p.key];
     const art = layout.art?.[p.key];
     const lag = box || art ? 350 : 0;
-    // the map moves so its centre (DeCamp: Chicago) lands on the node
+    // the map moves so its centre (Decamp: Chicago) lands on the node
     const home = box ? placeOnMap(box.center) : { x: 0, y: 0 };
     const onMap = (m: Pt) => ({ x: o.x + (m.x - home.x) * box!.s, y: o.y + (m.y - home.y) * box!.s });
 
-    // a tree (Platforms' willow) grows first; its projects sit at the ends of
-    // limbs, one either side of the trunk
+    // Platforms' willow says where its projects go
     const tree = layout.tree?.[p.key];
-    const limbEnds = tree ? willow(lines, o, tree.s, 0) : [];
-    const limbFor = [1, 4, 0, 5, 2, 3];
+    const drawn = tree && willow(o, tree.s, layout.seed + 303);
+    if (drawn) lines.push(...drawn.lines);
 
     // where each project sits: on the map at its real spot, on its spot in
-    // the drawing (a toy in the sandbox), at a limb's end, or fanned outward
+    // the drawing (in Sandbox's box), on the willow, or fanned outward
     const tipPts = p.items.map((it, k) => {
-      const limb = limbEnds[limbFor[k]];
-      if (limb) {
-        const pt = limb.pt;
-        const right = !stack && pt.x > o.x;
-        return { it, ang: Math.atan2(pt.y - o.y, pt.x - o.x), pt, right, left: !stack && !right, above: stack ? true : undefined, drop: 0 };
+      const sp = drawn?.spots[k];
+      if (sp) {
+        return { it, ang: 0, pt: sp.pt, right: !stack && sp.side === 'right', left: !stack && sp.side === 'left', above: true, drop: 0 };
       }
       const spot = art?.spots?.[k];
       if (spot) {
         const pt = { x: o.x + spot.x * art!.s, y: o.y + spot.y * art!.s };
-        const under = art!.id === 'sandbox-art' || art!.id === 'silo-art';
+        const under = art!.id === 'box-art' || art!.id === 'silo-art';
         return {
           it,
           ang: Math.atan2(pt.y - o.y, pt.x - o.x),
           pt,
-          // in the sandbox and under the silos the name goes below its dot
+          // in the box and under the silos the name goes below
           right: !stack && !under && spot.x > 0,
           left: !stack && !under && spot.x < 0,
           above: stack || under ? false : undefined,
-          drop: (spot.drop ?? 0) * art!.s,
+          drop: (spot.drop ?? (it.icon ? art!.icon : 0) ?? 0) * art!.s,
         };
       }
       if (box && it.at) {
@@ -491,7 +463,7 @@ export function grow(
     // Every project gets a strand, drawn once the labels are placed so it can
     // steer round them; a place can grow on from another place (`via`).
     tipPts.forEach(({ pt, it }, k) => {
-      if (!limbEnds[limbFor[k]]) threads.push({ pt, soon: !!it.soon, name: it.name, via: it.via });
+      if (!drawn?.spots[k]) threads.push({ pt, soon: !!it.soon, name: it.name, via: it.via });
     });
 
     tipPts.forEach(({ it, ang, pt, right, left, above, drop }, k) => {
@@ -512,7 +484,8 @@ export function grow(
         text: text === it.name ? undefined : text,
         url: !it.soon && it.url?.startsWith('http') ? it.url : undefined,
         soon: it.soon,
-        delay: limbEnds[limbFor[k]] ? limbEnds[limbFor[k]].at - 150 : lag + DRAW - 100 + k * 80,
+        icon: it.icon && art?.icon ? { href: it.icon, r: r1(art.icon * art.s) } : undefined,
+        delay: drawn?.spots[k]?.at ?? lag + DRAW - 100 + k * 80,
       });
     });
 
@@ -583,7 +556,8 @@ export function grow(
   const tipAt = (name: string) => {
     for (const nd of nodes) {
       const t = nd.tips.find((t) => t.name === name);
-      if (t) return { node: nd.key, name, x: t.x, y: t.y };
+      // at an icon, the thread meets its top edge
+      if (t) return { node: nd.key, name, x: t.x, y: t.y - (t.icon?.r ?? 0) };
     }
   };
   pillars.forEach((p) =>
@@ -592,12 +566,17 @@ export function grow(
         const a = tipAt(it.name);
         const b = tipAt(other);
         if (!a || !b || a.node === b.node) return;
-        const avoid = [...nodes.map((n) => ({ x: n.x, y: n.y })), ...nodes.flatMap((n) => n.tips.map((t) => ({ x: t.x, y: t.y })))];
+        // and round a willow's canopy, not across it
+        const canopies = nodes.flatMap((n) => {
+          const t = layout.tree?.[n.key];
+          return t ? Array.from({ length: 12 }, (_, k) => polar(n, (k / 12) * Math.PI * 2, CANOPY_R * t.s * 0.8)) : [];
+        });
+        const avoid = [...canopies, ...nodes.map((n) => ({ x: n.x, y: n.y })), ...nodes.flatMap((n) => n.tips.map((t) => ({ x: t.x, y: t.y })))];
         const lines: Line[] = [];
         strand(lines, a, b, false, 0, avoid, 1);
         // a little quieter than a silo's own strands
         lines.forEach((l) => (l.o = (l.o ?? 1) * 0.8));
-        bridges.push({ a, b, lines, hit: lines[0].d });
+        bridges.push({ a, b, lines, tails: { a: [], b: [] }, hit: lines[0].d });
       }),
     ),
   );
@@ -635,6 +614,15 @@ export function grow(
         return { key: nd.key, lines };
       }),
     };
+  }
+
+  // each linking thread's way on to the node at either end
+  for (const br of bridges) {
+    for (const end of ['a', 'b'] as const) {
+      const n = nodes.find((m) => m.key === br[end].node)!;
+      const edge = polar(n, Math.atan2(br[end].y - n.y, br[end].x - n.x), nodeR * 0.97);
+      strand(br.tails[end], br[end], edge, false, 0, [], 0);
+    }
   }
 
   return { w, h, nodeR, web, nodes, bridges, jukebox };

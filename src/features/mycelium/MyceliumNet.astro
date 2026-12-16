@@ -5,12 +5,18 @@
 import { label, pillars, type PillarKey } from '@shared/content/catalog';
 import { BUTTON_R, BUTTON_RING, LABEL_R } from './lib/jukebox-art';
 import { startInRing, type Drawing } from './lib/layouts';
+import { gradId, gradients, tiles } from './lib/glow';
 
 type Props = Drawing & {
   /** the colony that's open on load, if any; the others start dimmed */
   open?: PillarKey;
+  look?: 'glow';
 };
-const { id, net, ring, open } = Astro.props;
+const { id, net, ring, open, look } = Astro.props;
+/** the glow look sets every name in braces */
+const say = (s: string) => (look === 'glow' ? `{${s}}` : s);
+/** silos a thread ties to the open one: they dim less, so the thread leads somewhere */
+const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b.node === open ? [a.node] : []));
 ---
 
 <svg
@@ -27,8 +33,8 @@ const { id, net, ring, open } = Astro.props;
     net.nodes.map((n, ni) => {
       const start = startInRing(net, ni, ring);
       return (
-        <g class:list={['colony', { open: open === n.key, dimmed: open && open !== n.key }]} data-pillar={n.key} data-node={n.key}>
-          {/* DeCamp's map or Silo Recording's silo, drawn once in Mycelium.astro */}
+        <g class:list={['colony', { open: open === n.key, dimmed: open && open !== n.key, linked: linked.includes(n.key) }]} data-pillar={n.key} data-node={n.key}>
+          {/* Decamp's map, the silos or the box, drawn once in Mycelium.astro */}
           {n.backdrop && (
             <use
               class="backdrop"
@@ -55,10 +61,42 @@ const { id, net, ring, open } = Astro.props;
                 data-name={t.name}
                 data-url={t.url}
               >
-                <circle class="tip-hit" r="16" />
-                <circle class="tip-dot" r="5" />
+                <circle class="tip-hit" r={t.icon ? t.icon.r * 1.15 : 16} />
+                {look === 'glow' ? (
+                  [true, false].map((halo) => {
+                    const r = t.icon?.r ?? 5.5;
+                    return (
+                      <rect
+                        class:list={[t.icon && 'tip-icon', { halo }]}
+                        x={-r}
+                        y={-r * 0.8}
+                        width={r * 2}
+                        height={r * 1.6}
+                        fill={`url(#${gradId(t.name in gradients ? t.name : n.key)})`}
+                        filter={halo ? 'url(#glow-halo)' : undefined}
+                      />
+                    );
+                  })
+                ) : t.icon ? (
+                  /* an app icon, made like the node discs: colour, print grain, a black mark */
+                  <g class="tip-icon">
+                    <rect class="tip-icon-core" x={-t.icon.r} y={-t.icon.r} width={t.icon.r * 2} height={t.icon.r * 2} rx={t.icon.r * 0.45} />
+                    <image
+                      href="/silo/grain.svg"
+                      x={-t.icon.r}
+                      y={-t.icon.r}
+                      width={t.icon.r * 2}
+                      height={t.icon.r * 2}
+                      preserveAspectRatio="xMidYMid slice"
+                      clip-path={`inset(0 round ${t.icon.r * 0.45}px)`}
+                    />
+                    <image href={t.icon.href} x={-t.icon.r * 0.66} y={-t.icon.r * 0.66} width={t.icon.r * 1.32} height={t.icon.r * 1.32} />
+                  </g>
+                ) : (
+                  <circle class="tip-dot" r="5" />
+                )}
                 <text class="tip-label" x={t.lx} y={t.ly} text-anchor={t.anchor}>
-                  {t.text ?? t.name}
+                  {say(t.text ?? t.name)}
                 </text>
               </g>
             ))}
@@ -76,6 +114,23 @@ const { id, net, ring, open } = Astro.props;
             {/* the silo's disc: its colour, print grain, and its brand mark.
                 It starts in the opening ring (data-dx/dy/k) and breaks out. */}
             <g class="node-body" data-dx={start.dx} data-dy={start.dy} data-k={start.k}>
+              {look === 'glow' ? (
+                [true, false].map((halo) => {
+                  const [tw, th] = tiles[n.key].map((v) => v * net.nodeR);
+                  return (
+                    <rect
+                      class:list={['node-tile', { halo }]}
+                      x={-tw / 2}
+                      y={-th / 2}
+                      width={tw}
+                      height={th}
+                      fill={`url(#${gradId(n.key)})`}
+                      filter={halo ? 'url(#glow-halo)' : 'url(#glow-soft)'}
+                    />
+                  );
+                })
+              ) : (
+              <>
               <circle class="node-core" r={net.nodeR} />
               <image
                 class="node-grain"
@@ -94,9 +149,11 @@ const { id, net, ring, open } = Astro.props;
                 width={net.nodeR * 1.28}
                 height={net.nodeR * 1.28}
               />
+              </>
+              )}
             </g>
             <text class:list={['node-label', n.labelDy > 0 ? 'below' : 'above']} y={n.labelDy} text-anchor="middle">
-              {n.name}
+              {say(n.name)}
             </text>
           </g>
         </g>
@@ -141,6 +198,13 @@ const { id, net, ring, open } = Astro.props;
             <path d={l.d} stroke-width={l.w} stroke-opacity={l.o} pathLength="1" data-delay={l.delay} data-dur={l.dur} />
           ))}
         </g>
+        {(['a', 'b'] as const).map((end) => (
+          <g class="bridge-tail" data-end={end} data-pillar={br[end].node} aria-hidden="true">
+            {br.tails[end].map((l) => (
+              <path d={l.d} stroke-width={l.w} stroke-opacity={l.o} />
+            ))}
+          </g>
+        ))}
         <path class="bridge-hit" d={br.hit} role="button" tabindex="0" aria-label={open === br.b.node ? `Connected to ${br.a.name}: go there` : `Connected to ${br.b.name}: go there`} />
       </g>
     ))
