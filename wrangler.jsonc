@@ -13,10 +13,10 @@
   // Cloudflare creates and owns the DNS records for these. It refuses a hostname
   // that already has A/AAAA/CNAME records, so delete those first if adding more.
   "routes": [
-    { "pattern": "silorecording.com", "custom_domain": true },
-    { "pattern": "www.silorecording.com", "custom_domain": true },
+    { "pattern": "silo.decamp.fm", "custom_domain": true },
   ],
-  // silorecording.com is the only public address: no <name>.<account>.workers.dev copy,
+  // silorecording.com and www now 301 here from the decamp-redirects Worker.
+  // silo.decamp.fm is the only public address: no <name>.<account>.workers.dev copy,
   // and no per-version preview URLs
   "workers_dev": false,
   "preview_urls": false,
