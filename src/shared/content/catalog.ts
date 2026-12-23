@@ -24,7 +24,7 @@ export const about = {
 /** The small print, bottom left. Leave a url out until there is one; it shows unlinked. */
 export const credits: { text: string; by: string; url?: string }[] = [
   { text: 'Art powered by', by: 'Portrait' },
-  { text: 'Royalty splits powered by', by: 'Willow', url: 'https://willow.fm' },
+  { text: 'Royalty splits powered by', by: 'Willow', url: 'https://willow.decamp.fm' },
 ];
 
 /** The four silos. Each key has a [data-pillar] colour in src/styles/silo.css
@@ -222,14 +222,14 @@ export const pillars: Pillar[] = [
         no: '1',
         name: 'Willow',
         desc: 'Trade equity in your music for the creative services you need.',
-        url: 'https://willow.fm',
+        url: 'https://willow.decamp.fm',
       },
       {
         no: '2',
         name: 'Song Seed',
         links: ['Willow'],
         desc: 'A weekly deep dive into a selected record.',
-        url: 'https://drop.willow.fm',
+        url: 'https://songseed.decamp.fm',
       },
     ],
   },
@@ -251,7 +251,7 @@ export const pillars: Pillar[] = [
         name: 'Maison',
         icon: '/silo/marks/maison.svg',
         desc: 'A filter house toy.',
-        url: 'https://playmaison.app',
+        url: 'https://maison.decamp.fm',
       },
       {
         no: '3',
