@@ -1,6 +1,6 @@
 ---
-// TRIAL, on the dev server only (the build leaves it out): the homepage in the "orbs" look (grainy glass orbs,
-// hairline curves, small bracketed type). See shared/styles/look-orbs.css.
+// On the dev server only (the build leaves it out): the homepage again, with
+// the working tools (any time of day, lines on and off, reset the eggs).
 import type { GetStaticPaths } from 'astro';
 import { pillars } from '@shared/content/catalog';
 import Home from '@views/home/Home.astro';
@@ -13,4 +13,4 @@ export const getStaticPaths = (() => !import.meta.env.DEV ? [] : [
 const { focus } = Astro.props;
 ---
 
-<Home look="orbs" focus={focus} />
+<Home look="orbs" base="/try/orbs" focus={focus} />

@@ -1,6 +1,6 @@
 # silo
 
-Static Astro site for silorecording.com, served by Cloudflare Workers as an
+Static Astro site for silo.decamp.fm, served by Cloudflare Workers as an
 Worker with one small endpoint: `/live.json` (`src/live/`), the scores, stocks and
 weather in the banner. Build output in `dist/` is uploaded as-is.
 
@@ -31,10 +31,11 @@ a view composes them (for example, `Home` puts `SiloDetail` inside the
 drawing's `FocusPanel`). Aliases: `@views/*`, `@features/*`, `@shared/*`.
 
 - `src/pages/` – routes only, each a line or two:
-  - `index.astro` – `/`
+  - `index.astro` – `/`, in the orbs design (`look="orbs"`, `styles/look-orbs.css`)
   - `[silo].astro` – `/recording/`, `/decamp/`, `/creators/`, `/label/`: the homepage with that silo in focus
   - `decamp/one-sheet.astro` – `/decamp/one-sheet/`
   - `404.astro`
+  - `try/` – dev server only, left out of the build: `try/orbs/` is the homepage with working tools (time of day, lines, reset eggs); `try/first/` and `try/glow/` are the two earlier designs
 - `src/views/` – whole pages built from features: `home/Home.astro`, `decamp-one-sheet/` (with its images)
 - `src/features/` – one folder per feature, with an `index.ts` as its public API:
   - `mycelium/` – the network drawing: components, `mycelium.client.ts` (browser code, including the URL handling), `lib/` (build-time network, layouts, US map)

@@ -342,12 +342,16 @@ export function stir(key: string, level: () => number) {
   };
 }
 
+/** The working tools (time of day, lines) are only at /try/orbs/ on the dev
+ * server; the real homepage goes by the clock, without the lines. */
+const tools = import.meta.env.DEV && location.pathname.startsWith('/try/');
+
 /** WORKING TOOL: turns the lines between the orbs on and off, beside the time of
  * day. Remembered in this browser. Returns how much of them to show, 0 to 1. */
 function lineSwitch(root: HTMLElement) {
   let on = false;
   try {
-    on = localStorage.getItem('silo-lines') === 'on';
+    on = tools && localStorage.getItem('silo-lines') === 'on';
   } catch {}
   let shown = on ? 1 : 0;
   const b = document.createElement('button');
@@ -365,7 +369,7 @@ function lineSwitch(root: HTMLElement) {
     } catch {}
   });
   say();
-  root.querySelector('.day-pick')!.prepend(b);
+  root.querySelector('.day-pick')?.prepend(b);
   return (dt: number) => (shown = on ? Math.min(1, shown + dt / 0.5) : Math.max(0, shown - dt / 0.5));
 }
 
@@ -412,7 +416,7 @@ function clockwork(root: HTMLElement) {
     h = light.rise - 2.4;
   });
   box.append(says, slide, now, run);
-  root.append(box);
+  if (tools) root.append(box);
   const light = daylight(new Date());
   // Easter egg: click the moon in the banner and it's night for a while
   let night = 0, dusk = 0;

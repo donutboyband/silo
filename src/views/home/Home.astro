@@ -15,10 +15,12 @@ import { AboutPanel } from '@features/about';
 interface Props {
   /** the silo in focus, when this is a silo's URL */
   focus?: PillarKey;
-  /** a trial look, at /try/<look>/ */
+  /** the design: the orbs are the real one, the others are kept to look back at */
   look?: 'glow' | 'orbs';
+  /** put before every URL, for a design at its own address (/try/glow) */
+  base?: string;
 }
-const { focus, look } = Astro.props;
+const { focus, look, base = '' } = Astro.props;
 const silo = pillars.find((p) => p.key === focus);
 ---
 
@@ -27,10 +29,10 @@ const silo = pillars.find((p) => p.key === focus);
 
   <main class="site-main">
     <Masthead />
-    <Mycelium focus={focus} look={look}>
+    <Mycelium focus={focus} look={look} base={base}>
       {
         pillars.map((p) => (
-          <FocusPanel p={p} base={look && `/try/${look}`} open={p.key === focus}>
+          <FocusPanel p={p} base={base} open={p.key === focus}>
             {/* Places (Decamp) are already on the map beside it: just the summary. */}
             <SiloDetail p={p} projects={!p.items.some((it) => it.at)} drops={look === 'orbs'} />
           </FocusPanel>

@@ -1,0 +1,16 @@
+---
+// On the dev server only (the build leaves it out): the first design, the
+// drawn mycelium, which was the homepage until the orbs took over.
+import type { GetStaticPaths } from 'astro';
+import { pillars } from '@shared/content/catalog';
+import Home from '@views/home/Home.astro';
+
+export const getStaticPaths = (() => !import.meta.env.DEV ? [] : [
+  { params: { silo: undefined }, props: { focus: undefined } },
+  ...pillars.map((p) => ({ params: { silo: p.key }, props: { focus: p.key } })),
+]) satisfies GetStaticPaths;
+
+const { focus } = Astro.props;
+---
+
+<Home base="/try/first" focus={focus} />

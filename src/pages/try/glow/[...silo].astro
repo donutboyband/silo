@@ -13,4 +13,4 @@ export const getStaticPaths = (() => !import.meta.env.DEV ? [] : [
 const { focus } = Astro.props;
 ---
 
-<Home look="glow" focus={focus} />
+<Home look="glow" base="/try/glow" focus={focus} />
