@@ -203,7 +203,6 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
         <>
           <button class="pl-pick" type="button" aria-label="Choose a silo to play" aria-expanded="false" aria-controls="pl-list">
             <span class="pl-disc" />
-            <svg class="pl-more" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 5l4-4 4 4" /></svg>
           </button>
           <div class="pl-list" id="pl-list" role="group" aria-label="Choose a silo to play" hidden>
             {pillars.map((p) => (
@@ -235,9 +234,10 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
       <span class="pl-kicker">
         <span class="pl-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         <span class="pl-silo">Now playing</span>
-        <span class="pl-time">0:00</span>
+        {look !== 'orbs' && <span class="pl-time">0:00</span>}
       </span>
       <span class="pl-title" aria-live="polite">Nothing yet</span>
+      {look === 'orbs' && <svg class="pl-more" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 5l4-4 4 4" /></svg>}
     </div>
     <div class="pl-controls">
       <button class="pl-btn pl-prev" type="button" aria-label="Previous silo">
@@ -250,6 +250,7 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
       <button class="pl-btn pl-next" type="button" aria-label="Next silo">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12 3v10M3 3l7 5-7 5z" /></svg>
       </button>
+      {look === 'orbs' && <span class="pl-time">0:00</span>}
     </div>
     <div class="pl-vol">
       <button class="pl-btn pl-mute" type="button" aria-label="Mute" aria-pressed="false">
