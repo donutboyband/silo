@@ -1,0 +1,209 @@
+// Decamp Mag's page: its orb is the sun, always above the map. It crosses from
+// east to west through the country's day and drifts back, pale, overnight. The
+// land is lit by where daylight really falls at that hour, and where it's dark
+// it's the country from space at night (assets/us-night-*.webp).
+const RAD = Math.PI / 180;
+const LAT = 39, LON = -98; // the middle of the country
+const smooth = (x: number) => x * x * (3 - 2 * x);
+
+// Some places on the drawn map (its own 975x610 box) to measure the daylight at.
+const SPOTS: [lat: number, lon: number, x: number, y: number][] = [
+  [47, -68, 927, 52],
+  [42, -72, 896, 179],
+  [35, -77, 846, 355],
+  [27, -81, 802, 548],
+  [31, -90, 614, 477],
+  [46, -90, 593, 135],
+  [39, -98, 463, 298],
+  [28, -98, 458, 549],
+  [48, -104, 376, 88],
+  [33, -108, 272, 421],
+  [41, -112, 228, 230],
+  [47, -122, 99, 61],
+  [37, -121, 55, 285],
+  [34, -118, 91, 365],
+];
+
+/** The sun at an hour on the visitor's clock: how far it's tilted north, and
+ * the longitude it's over. */
+function sunOver(hour: number) {
+  const now = new Date();
+  const day = (now.getTime() - new Date(now.getFullYear(), 0, 1).getTime()) / 864e5;
+  const tilt = -23.45 * Math.cos((2 * Math.PI * (day + 10)) / 365);
+  const lon = (12 - hour - now.getTimezoneOffset() / 60) * 15;
+  return { tilt, lon };
+}
+
+/** Where it is over the map, in the map's own box. */
+function pathAt(hour: number) {
+  const { tilt, lon } = sunOver(hour);
+  const half = Math.acos(-Math.tan(LAT * RAD) * Math.tan(tilt * RAD)) / RAD + 27; // from the first coast's dawn to the last one's dusk, in degrees each side
+  const past = ((((LON - lon + 180) % 360) + 360) % 360) - 180; // since noon in the middle
+  const day = Math.abs(past) <= half;
+  const a = Math.PI * (day ? (past + half) / (2 * half) : 1 + ((past - half + 360) % 360) / (360 - 2 * half));
+  return { x: 478 + 461 * Math.cos(a), y: -8 - 26 * Math.abs(Math.sin(a)) };
+}
+
+/** The land's colour by how high the sun stands there, from 18 degrees below
+ * the horizon (0) to 18 above (1). */
+const LAND: [at: number, r: number, g: number, b: number, a: number][] = [
+  [0, 8, 16, 50, 0.92],
+  [0.32, 14, 26, 70, 0.88],
+  [0.42, 42, 40, 92, 0.7],
+  [0.48, 168, 88, 127, 0.46],
+  [0.54, 255, 141, 92, 0.5],
+  [0.68, 255, 208, 132, 0.58],
+  [1, 250, 214, 142, 0.62],
+];
+const share = (deg: number) => Math.min(1, Math.max(0, (deg + 18) / 36));
+/** `over`: laid over the picture of the land by day, so much thinner in full sun */
+const colour = (at: number, over: boolean) => {
+  const i = Math.min(LAND.length - 2, Math.max(0, LAND.findIndex((l) => l[0] >= at) - 1));
+  const [p, q] = [LAND[i], LAND[i + 1]];
+  const t = (at - p[0]) / (q[0] - p[0]);
+  const [r, g, b, a] = [1, 2, 3, 4].map((k) => p[k] + (q[k] - p[k]) * t);
+  return `rgb(${r.toFixed(0)} ${g.toFixed(0)} ${b.toFixed(0)} / ${(over ? a * (1 - 0.86 * smooth(Math.min(1, Math.max(0, (at - 0.5) / 0.4)))) : a).toFixed(3)})`;
+};
+/** the photo's all there below the first, and gone by the second */
+const ON = 0.33, OFF = 0.5;
+
+const heightAt = (hour: number, la: number, lo: number) => {
+  const { tilt, lon } = sunOver(hour);
+  return Math.asin(Math.sin(la * RAD) * Math.sin(tilt * RAD) + Math.cos(la * RAD) * Math.cos(tilt * RAD) * Math.cos((lo - lon) * RAD)) / RAD;
+};
+
+/** The sun's height over the drawn map, as a slope: where it's 18 degrees
+ * under the horizon and where it's 18 over, a straight line between. */
+function slopeAt(hour: number) {
+  const high = SPOTS.map(([la, lo]) => heightAt(hour, la, lo));
+  const mean = (f: (i: number) => number) => SPOTS.reduce((t, _, i) => t + f(i), 0) / SPOTS.length;
+  const [mx, my, mh] = [mean((i) => SPOTS[i][2]), mean((i) => SPOTS[i][3]), mean((i) => high[i])];
+  const X = (i: number) => SPOTS[i][2] - mx, Y = (i: number) => SPOTS[i][3] - my, H = (i: number) => high[i] - mh;
+  const cov = (f: typeof X, g: typeof X) => mean((i) => f(i) * g(i));
+  const xx = cov(X, X), yy = cov(Y, Y), xy = cov(X, Y), xh = cov(X, H), yh = cov(Y, H);
+  const det = xx * yy - xy * xy;
+  const gx = (xh * yy - yh * xy) / det, gy = (yh * xx - xh * xy) / det;
+  const g2 = Math.max(1e-5, gx * gx + gy * gy);
+  const end = (deg: number) => [mx + (gx * (deg - mh)) / g2, my + (gy * (deg - mh)) / g2] as const;
+  return { from: end(-18), to: end(18) };
+}
+
+// Alaska and Hawaii, tucked in under the rest: lit on their own.
+const INSETS = [
+  { lat: 63, lon: -152, edge: [[-60, 445], [190, 445], [190, 505], [224, 505], [224, 645], [-60, 645]] },
+  { lat: 20.8, lon: -157, edge: [[224, 515], [354, 515], [354, 645], [224, 645]] },
+] as const;
+const trace = (g: CanvasRenderingContext2D, edge: readonly (readonly [number, number])[]) => (edge.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))), g.closePath());
+
+export function sunMap(root: HTMLElement) {
+  const nets = [...root.querySelectorAll<SVGSVGElement>('.net')].flatMap((svg) => {
+    const node = svg.querySelector<SVGGElement>('.colony[data-node="decamp"] .node');
+    const land = svg.querySelector<SVGUseElement>('.colony[data-node="decamp"] .backdrop');
+    if (!node || !land) return [];
+    const at = node.transform.baseVal.getItem(0).matrix;
+    const [move, scale] = [0, 1].map((i) => land.transform.baseVal.getItem(i).matrix);
+    return { svg, node, land, x: move.e - at.e, y: move.f - at.f, ox: move.e, oy: move.f, s: scale.a };
+  });
+  const land = new Path2D(document.querySelector('#usmap path')!.getAttribute('d')!);
+  // NASA's pictures (scripts/us-photos.mjs), night then day, big enough that
+  // they're never enlarged. Fetched on the first visit, or in a quiet moment.
+  const srcs = document.querySelector<SVGGElement>('#usmap')!.dataset.photos!.split('|');
+  const [night, day] = [new Image(), new Image()];
+  const fetchThem = () => {
+    if (night.src) return;
+    const big = Math.max(innerWidth, 900) * Math.min(2, devicePixelRatio) > 3500 ? 2 : 0;
+    night.src = srcs[big];
+    day.src = srcs[big + 1];
+  };
+  (window.requestIdleCallback ?? setTimeout)(fetchThem);
+  const ready = (i: HTMLImageElement) => i.complete && i.naturalWidth > 0;
+  const dusk = document.createElement('canvas');
+  const dg = dusk.getContext('2d')!;
+  let slope = slopeAt(12);
+
+  /** the land; `m` is the drawing's own place on this canvas */
+  const paint = (g: CanvasRenderingContext2D, m: DOMMatrix, hour: number) => {
+    const n = nets.find((n) => n.svg.checkVisibility());
+    if (!n) return;
+    const fade = Number(getComputedStyle(n.land).opacity) * (getComputedStyle(n.land).visibility === 'hidden' ? 0 : 1);
+    if (fade < 0.01) return;
+    g.save();
+    g.setTransform(m.translate(n.ox, n.oy).scale(n.s));
+    const insets = INSETS.map((i) => share(heightAt(hour, i.lat, i.lon)));
+    const within = (i: number, draw: () => void) => {
+      g.save();
+      g.beginPath();
+      trace(g, INSETS[i].edge);
+      g.clip();
+      draw();
+      g.restore();
+    };
+    const rest = (draw: () => void) => {
+      g.save();
+      g.beginPath();
+      g.rect(-100, -100, 1200, 900);
+      for (const { edge } of INSETS) trace(g, edge);
+      g.clip('evenodd');
+      draw();
+      g.restore();
+    };
+    fetchThem();
+    g.imageSmoothingQuality = dg.imageSmoothingQuality = 'high';
+    const lit = ready(day);
+    g.globalAlpha = fade;
+    g.clip(land);
+    if (lit) g.drawImage(day, 0, 0, 975, 610);
+    // the light on it: gold, then orange, then dusk
+    const fill = g.createLinearGradient(...slope.from, ...slope.to);
+    for (const l of LAND) fill.addColorStop(l[0], colour(l[0], lit));
+    rest(() => ((g.fillStyle = fill), g.fillRect(0, 0, 975, 610)));
+    INSETS.forEach((_, i) => within(i, () => ((g.fillStyle = colour(insets[i], lit)), g.fillRect(-60, 0, 1100, 640))));
+    if (ready(night)) {
+      // the night, at the screen's own pixels, where it's dark
+      const { width: w, height: h } = g.canvas;
+      if (dusk.width !== w || dusk.height !== h) (dusk.width = w), (dusk.height = h);
+      dg.setTransform(1, 0, 0, 1, 0, 0);
+      dg.globalCompositeOperation = 'source-over';
+      dg.clearRect(0, 0, w, h);
+      dg.setTransform(g.getTransform());
+      dg.drawImage(night, 0, 0, 975, 610);
+      dg.globalCompositeOperation = 'destination-in';
+      const mask = dg.createLinearGradient(...slope.from, ...slope.to);
+      for (let i = 0; i <= 8; i++) mask.addColorStop(ON + ((OFF - ON) * i) / 8, `rgb(0 0 0 / ${1 - smooth(i / 8)})`);
+      dg.fillStyle = mask;
+      dg.fillRect(-10, -10, 995, 630);
+      rest(() => (g.setTransform(1, 0, 0, 1, 0, 0), g.drawImage(dusk, 0, 0)));
+      INSETS.forEach((_, i) => {
+        g.globalAlpha = fade * smooth(Math.min(1, Math.max(0, (OFF - insets[i]) / (OFF - ON))));
+        if (g.globalAlpha > 0.01) within(i, () => g.drawImage(night, 0, 0, 975, 610));
+      });
+    }
+    g.restore();
+  };
+
+  /** the cities' names sit on the picture, so they're light whatever the sky's doing */
+  const dark = (el: Element) => p > 0.5 && !!el.closest('.colony[data-node="decamp"] .tip');
+
+  let p = root.querySelector('.colony.open[data-node="decamp"]') ? 1 : 0;
+
+  /** `ride`: how far the orb is from its place, for the lines. `k`: 0 to 1, how much it's the sun. */
+  const move = (hour: number, dt: number) => {
+    const open = root.classList.contains('focused') && !!root.querySelector('.colony.open[data-node="decamp"]');
+    p = dt ? Math.min(1, Math.max(0, p + (open ? dt / 1.4 : -dt / 0.85))) : Number(open);
+    const k = smooth(p);
+    if (!k) {
+      nets.forEach((n) => n.node.style.translate && (n.node.style.translate = ''));
+      return { k, ride: null };
+    }
+    const at = pathAt(hour);
+    let ride: { x: number; y: number } | null = null;
+    for (const n of nets) {
+      const d = { x: (n.x + at.x * n.s) * k, y: (n.y + at.y * n.s) * k };
+      n.node.style.translate = `${d.x.toFixed(2)}px ${d.y.toFixed(2)}px`;
+      if (n.svg.checkVisibility()) ride = d;
+    }
+    slope = slopeAt(hour);
+    return { k, ride };
+  };
+  return { move, paint, dark };
+}

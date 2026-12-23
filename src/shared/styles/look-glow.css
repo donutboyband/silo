@@ -1,4 +1,4 @@
-/* TRIAL: the "glow" look, at /try/glow/. Blocks of blurred colour on black,
+/* TRIAL: design two, the "glow" look, at /try/glow/. Blocks of blurred colour on black,
    hairline grey curves, small quiet type in braces. Everything here sits under
    [data-look='glow'], so the real site is untouched. */
 [data-look='glow'] {
@@ -72,8 +72,7 @@ html[data-look='glow'] body .myc .wide {
 }
 html[data-look='glow'] body .myc .web path,
 html[data-look='glow'] body .myc .hyphae path,
-html[data-look='glow'] body .myc .bridge-tail path,
-html[data-look='glow'] body .myc .jb-thread path {
+html[data-look='glow'] body .myc .bridge-tail path {
   stroke: var(--line);
 }
 html[data-look='glow'] body .myc .web path {
@@ -105,29 +104,93 @@ html[data-look='glow'] body .myc .tall .node-label {
 html[data-look='glow'] body .myc .tall .tip-label {
   font-size: 14px;
 }
-html[data-look='glow'] body .myc .jb-btn-mark,
-html[data-look='glow'] body .myc .jb-label-mark {
+/* playing: the block's light swells with the sound (--level: glow.client.ts) */
+html[data-look='glow'] body .myc .node-tile.halo {
+  opacity: calc(0.55 + var(--level, 0) * 0.45);
+  transform: scale(calc(1 + var(--level, 0) * 0.45));
+}
+html[data-look='glow'] body .myc .node:focus-visible .node-tile:not(.halo) {
+  stroke: var(--fg);
+  stroke-width: 2;
+}
+
+/* each block's play button */
+html[data-look='glow'] body .myc .play-hit {
+  fill: transparent;
+}
+html[data-look='glow'] body .myc .play-go,
+html[data-look='glow'] body .myc .play-stop {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  transition: fill 0.2s;
+}
+html[data-look='glow'] body .myc .jb-btn:hover .play-go,
+html[data-look='glow'] body .myc .jb-btn:focus-visible .play-go,
+html[data-look='glow'] body .myc .jb-btn[aria-pressed='true'] .play-stop {
+  fill: var(--fg);
+}
+html[data-look='glow'] body .myc .jb-btn:focus-visible .play-hit {
+  stroke: var(--fg);
+  stroke-opacity: 0.5;
+}
+html[data-look='glow'] body .myc .jb-btn[aria-pressed='true'] .play-go,
+html[data-look='glow'] body .myc .jb-btn[aria-pressed='false'] .play-stop {
   display: none;
 }
-html[data-look='glow'] body .myc .jb-btn[data-play='recording'] .jb-btn-core,
-html[data-look='glow'] body .myc[data-playing='recording'] .jb-label {
-  fill: url('#glow-recording');
+/* it keeps to its block's corner as the block shrinks (the player strip has
+   the controls once a silo is open on the map) */
+html[data-look='glow'] body .myc .play-at {
+  transition:
+    transform 0.7s cubic-bezier(0.76, 0, 0.24, 1),
+    opacity 0.5s ease;
 }
-html[data-look='glow'] body .myc .jb-btn[data-play='decamp'] .jb-btn-core,
-html[data-look='glow'] body .myc[data-playing='decamp'] .jb-label {
-  fill: url('#glow-decamp');
+html[data-look='glow'] body .myc .open .play-at {
+  transform: scale(0.6);
 }
-html[data-look='glow'] body .myc .jb-btn[data-play='creators'] .jb-btn-core,
-html[data-look='glow'] body .myc[data-playing='creators'] .jb-label {
-  fill: url('#glow-creators');
+html[data-look='glow'] body .myc .open[data-node='creators'] .play-at,
+html[data-look='glow'] body .myc .open[data-node='decamp'] .play-at,
+html[data-look='glow'] body .myc.intro .play-at {
+  opacity: 0;
+  pointer-events: none;
 }
-html[data-look='glow'] body .myc .jb-btn[data-play='label'] .jb-btn-core,
-html[data-look='glow'] body .myc[data-playing='label'] .jb-label {
-  fill: url('#glow-label');
+
+/* ---------- the way in: the blocks wait in the middle to be picked ---------- */
+html[data-look='glow'] body .myc.mixing .node-body {
+  mix-blend-mode: normal;
 }
-html[data-look='glow'] body .myc .jb-now,
-html[data-look='glow'] body .myc .jb-prompt,
+html[data-look='glow'] body .myc.intro .node-hit {
+  pointer-events: none;
+}
+html[data-look='glow'] body .myc .pick {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+html[data-look='glow'] body .myc.intro .pick {
+  opacity: 1;
+}
+html[data-look='glow'] body .myc .pick text {
+  font-family: var(--f-mono);
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  font-variation-settings: 'wdth' 100;
+  fill: #c9c6c0;
+}
+html[data-look='glow'] body .myc .tall .pick text {
+  font-size: 18px;
+}
+html[data-look='glow'] body .myc .pick .pick-prompt {
+  fill: var(--dim);
+}
+html[data-look='glow'] body .myc .enter-wrap {
+  bottom: 14%;
+}
 html[data-look='glow'] body .myc .enter {
+  font-size: 11px;
   font-weight: 400;
 }
 
@@ -223,4 +286,40 @@ html[data-look='glow'] body .silo-detail .item-desc {
     width: auto;
     height: 160px;
   }
+}
+
+/* ---------- the player strip ---------- */
+html[data-look='glow'] body .myc .player {
+  --c: var(--line);
+  padding: 8px 12px 8px 10px;
+  border-color: #2b2a28;
+  font-size: 11px;
+  font-weight: 400;
+}
+html[data-look='glow'] body .myc .player[data-pillar='recording'] {
+  --g: var(--g-recording);
+}
+html[data-look='glow'] body .myc .player[data-pillar='decamp'] {
+  --g: var(--g-decamp);
+}
+html[data-look='glow'] body .myc .player[data-pillar='creators'] {
+  --g: var(--g-creators);
+}
+html[data-look='glow'] body .myc .player[data-pillar='label'] {
+  --g: var(--g-label);
+}
+html[data-look='glow'] body .myc .pl-disc {
+  border-radius: 0;
+  background: var(--g);
+  animation: none;
+}
+html[data-look='glow'] body .myc .pl-disc .pl-mark {
+  display: none !important;
+}
+html[data-look='glow'] body .myc .pl-silo {
+  color: var(--dim);
+}
+html[data-look='glow'] body .myc .pl-title {
+  font-size: 12px;
+  font-weight: 400;
 }

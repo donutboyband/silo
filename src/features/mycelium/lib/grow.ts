@@ -5,11 +5,15 @@
 // A fixed seed means the same drawing on every build, so the page ships plain
 // SVG paths and no drawing code.
 
+import { placeOf, ringAt, TAKEN } from './rings';
 import type { Pillar, PillarKey } from '@shared/content/catalog';
 import { placeOnMap } from './usmap';
 import { CANOPY_R, willow } from './willow';
 
 export type Pt = { x: number; y: number };
+
+/** a project (or a silo, by its key), and the silo it's in */
+export type Whose = { name: string; node: PillarKey };
 
 export interface Line {
   d: string;
@@ -17,6 +21,10 @@ export interface Line {
   w: number;
   /** stroke opacity */
   o?: number;
+  /** the orbs look: what's at each end */
+  ends?: [Whose, Whose];
+  /** ties two projects in the same silo (the orbs look) */
+  tie?: boolean;
   /** which silo's colour it takes (web only) */
   c?: PillarKey;
   /** when it starts drawing, ms after its node opens */
@@ -26,6 +34,10 @@ export interface Line {
 }
 
 export interface Tip {
+  /** the orbs look: its orb's size, and the small ones that branch off it, one
+   * for each thing in its list (relative to it) */
+  r?: number;
+  buds?: { x: number; y: number; r: number; place?: number }[];
   x: number;
   y: number;
   lx: number;
@@ -89,6 +101,20 @@ export interface Network {
   nodes: Node[];
   bridges: Bridge[];
   jukebox?: Jukebox;
+  /** the orbs look: each silo's projects, as small orbs round its own */
+  moons: Moon[];
+}
+
+export interface Moon {
+  node: PillarKey;
+  name: string;
+  x: number;
+  y: number;
+  r: number;
+  /** its number among the silo's projects */
+  i: number;
+  /** once its silo is open: where it sits, its size there, and when it's reached */
+  to: { x: number; y: number; r: number; delay: number };
 }
 
 export function rng(seed: number) {
@@ -134,13 +160,19 @@ export function grow(
     labels?: 'side' | 'stack';
     /** smooth hairline curves in place of the wandering hyphae */
     calm?: boolean;
+    /** each silo's projects sit round it as small orbs, and the web is only
+     * the real connections: a line from a project to each one it's tied to in
+     * another silo (catalog `links`) */
+    tied?: boolean;
     /** per silo: a drawing (by its id in Mycelium.astro) centred on the node,
      * at scale s. spots: where its projects sit in the drawing, in order
      * (a spot's `drop`: how far below it, in the drawing's units, its name
      * hangs, e.g. clear of the silo it sits in the middle of)
      * (relative to the node, before scaling), e.g. in Sandbox's box.
-     * icon: half the width of the projects' app icons, before scaling. */
-    art?: Partial<Record<PillarKey, { id: string; s: number; spots?: (Pt & { drop?: number })[]; icon?: number }>>;
+     * icon: half the width of the projects' app icons, before scaling.
+     * orbs: its projects are big orbs hung below it, sized by `drop`, with
+     * their names under them. */
+    art?: Partial<Record<PillarKey, { id?: string; orbs?: boolean; s: number; spots?: (Pt & { drop?: number })[]; icon?: number }>>;
     /** the jukebox (a record): where it sits, its scale, and how far out
      * (before scaling) the silo buttons sit round it */
     jukebox?: { x: number; y: number; s: number; ring: number };
@@ -162,7 +194,8 @@ export function grow(
   const charW = layout.charW ?? 9.4;
   const nodeR = layout.nodeR ?? 13;
   // node names sit just outside the disc: below it for top nodes, above for bottom
-  const labelDyFor = (o: Pt) => (o.y < center.y ? nodeR + 40 : -(nodeR + 22));
+  // (the orbs look: always under)
+  const labelDyFor = (o: Pt) => layout.tied ? nodeR + (h > w ? 38 : 30) : (o.y < center.y ? nodeR + 40 : -(nodeR + 22));
   const stack = layout.labels === 'stack';
   const labelW = (s: string) => s.length * charW + 14;
 
@@ -246,11 +279,15 @@ export function grow(
     return { d: `M${P(a)}C${P(c1)} ${P(c2)} ${P(b)}`, at };
   };
 
+  /** The orbs look: one smooth thread from a to b. `ends`: whose colours it
+   * runs between (threads.client.ts paints it). */
+  const thread = (a: Pt, b: Pt, k: number, ends: [Whose, Whose] | undefined, { w = 1.3, o = 1, delay = 0, dur = 900 } = {}): Line => ({ d: bow(a, b, k).d, w, o, delay, dur, ends });
+
   // the calm web: every node tied to the others and to two bare meeting
   // points, the lines fanning out of the corner of its tile
   if (layout.calm) {
     web.length = 0;
-    const meet = h > w ? [{ x: w * 0.36, y: h * 0.49 }, { x: w * 0.68, y: h * 0.42 }] : [{ x: w * 0.4, y: h * 0.62 }, { x: w * 0.58, y: h * 0.4 }];
+    const meet = h > w ? [{ x: w * 0.42, y: h * 0.53 }, { x: w * 0.62, y: h * 0.49 }] : [{ x: w * 0.44, y: h * 0.55 }, { x: w * 0.57, y: h * 0.46 }];
     const corner = (o: Pt, to: Pt): Pt => ({ x: o.x + Math.sign(to.x - o.x) * nodeR * 0.6, y: o.y + Math.sign(to.y - o.y) * nodeR * 0.55 });
     at.forEach((o, i) => {
       const c = pillars[i].key;
@@ -331,6 +368,7 @@ export function grow(
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     if (layout.calm) {
       // a few curves between the same two ends, the clearest one strongest
+      // (the orbs look: just that one)
       const room = (k: number) => {
         const c = bow(a, b, k);
         const pts = [0.25, 0.4, 0.5, 0.6, 0.75].map(c.at);
@@ -338,6 +376,10 @@ export function grow(
       };
       const ks = [0.16, -0.16, 0.3, -0.3, 0.45, -0.45].sort((p, q) => room(q) - room(p));
       const dur = 600 + len * 2;
+      if (layout.tied) {
+        out.push(thread(a, b, ks[0], undefined, { w: 1.2, o: 0.95, delay, dur }));
+        return dur;
+      }
       [ks[0], ks[0] * 0.45, ks[0] * 1.5].forEach((k, i) => out.push({ d: bow(a, b, k).d, w: i ? 0.6 : 0.9, o: i ? 0.4 : 0.9, delay: delay + i * 90, dur }));
       return dur;
     }
@@ -421,7 +463,7 @@ export function grow(
       const spot = art?.spots?.[k];
       if (spot) {
         const pt = { x: o.x + spot.x * art!.s, y: o.y + spot.y * art!.s };
-        const under = art!.id === 'box-art' || art!.id === 'silo-art';
+        const under = art!.orbs || art!.id === 'box-art' || art!.id === 'silo-art';
         return {
           it,
           ang: Math.atan2(pt.y - o.y, pt.x - o.x),
@@ -473,17 +515,21 @@ export function grow(
       // a centred label that would run off the drawing slides back in
       const half = labelW(text) / 2;
       const nudge = stack ? (it.labelNudgeTall ?? 0) : 0;
-      const slide = right || left ? 0 : Math.min(w - 4 - half - pt.x, Math.max(4 + half - pt.x - nudge, nudge));
+      const solo = art?.orbs;
+      // (the orbs look: only seen zoomed in, so always dead centre)
+      const slide = right || left || layout.tied ? 0 : Math.min(w - 4 - half - pt.x, Math.max(4 + half - pt.x - nudge, nudge));
       tips.push({
         x: r1(pt.x),
         y: r1(pt.y),
         lx: right ? 12 : left ? -12 : r1(slide),
-        ly: right || left ? 5 : up ? (stack ? -16 : -14) : (stack ? 32 : 24) + (drop ?? 0),
+        ly: right || left ? 5 : up ? (stack ? -16 : -14) : (stack ? 32 : 24) + (drop ?? 0) * (solo ? 0.82 : 1),
         anchor: right ? 'start' : left ? 'end' : 'middle',
         name: it.name,
         text: text === it.name ? undefined : text,
         url: !it.soon && it.url?.startsWith('http') ? it.url : undefined,
         soon: it.soon,
+        // (the orbs look) an orb in place of its silo
+        r: solo ? r1(drop ?? 0) : undefined,
         icon: it.icon && art?.icon ? { href: it.icon, r: r1(art.icon * art.s) } : undefined,
         delay: drawn?.spots[k]?.at ?? lag + DRAW - 100 + k * 80,
       });
@@ -509,7 +555,7 @@ export function grow(
         return q.l < nodeBox.r && nodeBox.l < q.r && q.t < nodeBox.b && nodeBox.t < q.b;
       };
       tips.forEach((t, k) => {
-        if (hitsNode(t) || tips.slice(0, k).some((u) => clash(t, u))) t.ly = t.ly > 0 ? -16 : 32;
+        if ((!layout.tied && hitsNode(t)) || tips.slice(0, k).some((u) => clash(t, u))) t.ly = t.ly > 0 ? -16 : 32;
       });
     }
 
@@ -529,10 +575,37 @@ export function grow(
       const delay = from ? from.at : lag + reached.size * 80;
       const own = (t: Tip) => t.name === name || (from && t.name === via);
       const avoid = tips.flatMap((t) => [...(own(t) ? [] : [{ x: t.x, y: t.y }]), ...nameAt(t)]);
+      // (the orbs look: and of the silo's own name)
+      if (layout.tied && box) avoid.push(...[-0.5, -0.25, 0, 0.25, 0.5].map((f) => ({ x: o.x + f * labelW(p.name), y: o.y + labelDyFor(o) - 4 })));
       const at = delay + strand(lines, a, pt, soon, delay, avoid, art?.spots ? 0 : 1);
+      if (layout.tied) lines[lines.length - 1].ends = [{ name: via && from ? via : p.key, node: p.key }, { name, node: p.key }];
       reached.set(name, { pt, at });
       const tip = tips.find((t) => t.name === name);
       if (tip) tip.delay = at - 150;
+      if (!tip?.r) return;
+      // and what's in its list branches off it: outwards, or either side of
+      // the middle one, clear of its name underneath
+      const { list = [], rings } = p.items.find((it) => it.name === name)!;
+      const DEG = Math.PI / 180;
+      const lean = Math.sign(Math.round((tip.x - o.x) / 10));
+      const step = Math.min(44, 150 / list.length);
+      tip.buds = list.map((_, i) => {
+        const deg = lean
+          ? (lean < 0 ? 200 : -20) + (i - (list.length - 1) / 2) * step
+          : i % 2 ? 34 - ((i - 1) / 2) * step : 146 + (i / 2) * step;
+        const far = tip.r! * 1.95;
+        const q = polar({ x: 0, y: 0 }, deg * DEG, far);
+        const own = { name, node: p.key };
+        if (rings) {
+          // (or it's the first of its rings: lib/rings.ts)
+          const place = placeOf(0, i, list.length);
+          const s = ringAt(0, place, tip.r!);
+          lines.push(thread(pt, { x: pt.x + s.x, y: pt.y + s.y }, i % 2 ? -0.16 : 0.16, [own, { name: `${name}#${i}`, node: p.key }], { delay: at, dur: 700 }));
+          return { x: r1(s.x), y: r1(s.y), r: r1(tip.r! * TAKEN), place };
+        }
+        lines.push(thread(pt, { x: pt.x + q.x, y: pt.y + q.y }, i % 2 ? -0.16 : 0.16, [own, { name: `${name}#${i}`, node: p.key }], { delay: at, dur: 700 }));
+        return { x: r1(q.x), y: r1(q.y), r: r1(tip.r! * 0.36) };
+      });
     });
 
     return {
@@ -543,7 +616,7 @@ export function grow(
       labelDy: labelDyFor(o),
       backdrop: box
         ? { id: 'usmap', x: r1(o.x - home.x * box.s), y: r1(o.y - home.y * box.s), s: box.s }
-        : art ? { id: art.id, x: o.x, y: o.y, s: art.s } : undefined,
+        : art?.id ? { id: art.id, x: o.x, y: o.y, s: art.s } : undefined,
       lines,
       tips,
     };
@@ -575,11 +648,95 @@ export function grow(
         const lines: Line[] = [];
         strand(lines, a, b, false, 0, avoid, 1);
         // a little quieter than a silo's own strands
-        lines.forEach((l) => (l.o = (l.o ?? 1) * 0.8));
+        if (!layout.tied) lines.forEach((l) => (l.o = (l.o ?? 1) * 0.8));
         bridges.push({ a, b, lines, tails: { a: [], b: [] }, hit: lines[0].d });
       }),
     ),
   );
+
+  // names beside a project step down, clear of the thread leaving it
+  if (layout.tied)
+    for (const br of bridges)
+      for (const end of [br.a, br.b]) {
+        const t = nodes.find((n) => n.key === end.node)!.tips.find((t) => t.name === end.name)!;
+        if (t.anchor !== 'middle') t.ly = 19;
+      }
+
+  // ---------------------------------------------------------------- moons
+  const moons: Moon[] = [];
+  if (layout.tied) {
+    const DEG = Math.PI / 180;
+    const apart = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    const home = (name: string) => pillars.findIndex((p) => p.items.some((it) => it.name === name));
+    const links = pillars.flatMap((p, i) =>
+      p.items.flatMap((it) => (it.links ?? []).filter((n) => home(n) >= 0 && home(n) !== i).map((n) => [it.name, n])),
+    );
+    // and the ones between two projects in the same silo
+    const near = pillars.flatMap((p, i) => p.items.flatMap((it) => (it.links ?? []).filter((n) => home(n) === i).map((n) => [it.name, n])));
+    // in the open silo: an arc from one to the other, round the outside
+    for (const [from, to] of near) {
+      const node = nodes[home(from)];
+      const [a, b] = [from, to].map((n) => node.tips.find((t) => t.name === n)!);
+      const off = (k: number) => {
+        const m = bow(a, b, k).at(0.5);
+        return Math.hypot(m.x - node.x, m.y - node.y);
+      };
+      // (between big orbs with names under them it goes over the top)
+      const k = layout.art?.[node.key]?.orbs ? (a.x < b.x ? -0.2 : 0.2) : off(0.5) > off(-0.5) ? 0.5 : -0.5;
+      node.lines.push({ ...thread(a, b, k, [{ name: from, node: node.key }, { name: to, node: node.key }], { delay: Math.max(a.delay, b.delay) + 200, dur: 1100 }), tie: true });
+    }
+    pillars.forEach((p, i) => {
+      const o = at[i];
+      const node = nodes[i];
+      // they wait inside their silo's orb, out of sight until it opens; each
+      // on the side of what it's tied to, so its line comes out facing it
+      p.items.forEach((it, k) => {
+        const v = { x: 0, y: 0 };
+        for (const [a, b] of links) {
+          const other = a === it.name ? b : b === it.name ? a : undefined;
+          if (!other) continue;
+          const q = at[home(other)];
+          const len = Math.hypot(q.x - o.x, q.y - o.y);
+          v.x += (q.x - o.x) / len;
+          v.y += (q.y - o.y) / len;
+        }
+        const len = Math.hypot(v.x, v.y) || 1;
+        const t = node.tips.find((t) => t.name === it.name)!;
+        moons.push({
+          node: p.key,
+          name: t.name,
+          x: r1(o.x + (v.x / len) * nodeR * 0.3),
+          y: r1(o.y + (v.y / len) * nodeR * 0.3),
+          r: r1(nodeR * 0.25),
+          i: k,
+          to: { x: t.x, y: t.y, r: t.icon ? t.icon.r * 1.05 : (t.r ?? 8), delay: t.delay },
+        });
+      });
+    });
+    web.length = 0;
+    for (const [from, to] of [...links, ...near]) {
+      const [a, b] = [from, to].map((n) => moons.find((m) => m.name === n)!);
+      // bowed towards the middle of the drawing
+      const side = Math.sign((b.x - a.x) * (center.y - a.y) - (b.y - a.y) * (center.x - a.x)) || 1;
+      // and clear of every other silo and every name, or it would look tied
+      // to them
+      const others = [
+        ...nodes.filter((n) => n.key !== a.node && n.key !== b.node).map((n) => ({ x: n.x, y: n.y, r: nodeR + 10 })),
+        ...nodes.flatMap((n) => [-1, -0.5, 0, 0.5, 1].map((k) => ({ x: n.x + (k * labelW(n.name)) / 2, y: n.y + n.labelDy - 4, r: 13 }))),
+      ];
+      const crowding = (k: number) => {
+        const l = bow(a, b, k);
+        let sum = 0;
+        for (let t = 0.02; t < 1; t += 0.02) {
+          const q = l.at(t);
+          for (const c of others) sum += Math.max(0, c.r - Math.hypot(q.x - c.x, q.y - c.y));
+        }
+        return sum;
+      };
+      const k = [0.16, 0.11, 0.06, 0.22, -0.05, 0.28, -0.12, 0.36, -0.2].map((v) => v * side).reduce((best, c) => (crowding(c) < crowding(best) - 0.5 ? c : best));
+      web.push({ ...thread(a, b, k, [a, b], { w: 1, o: 0.75, delay: web.length * 90, dur: 1700 }), c: a.node });
+    }
+  }
 
   // ---------------------------------------------------------------- jukebox
   let jukebox: Jukebox | undefined;
@@ -625,5 +782,5 @@ export function grow(
     }
   }
 
-  return { w, h, nodeR, web, nodes, bridges, jukebox };
+  return { w, h, nodeR, web, nodes, bridges, jukebox, moons };
 }

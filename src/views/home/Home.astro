@@ -15,7 +15,7 @@ interface Props {
   /** the silo in focus, when this is a silo's URL */
   focus?: PillarKey;
   /** a trial look, at /try/<look>/ */
-  look?: 'glow';
+  look?: 'glow' | 'orbs';
 }
 const { focus, look } = Astro.props;
 const silo = pillars.find((p) => p.key === focus);
@@ -31,7 +31,7 @@ const silo = pillars.find((p) => p.key === focus);
         pillars.map((p) => (
           <FocusPanel p={p} base={look && `/try/${look}`} open={p.key === focus}>
             {/* Places (Decamp) are already on the map beside it: just the summary. */}
-            <SiloDetail p={p} projects={!p.items.some((it) => it.at)} />
+            <SiloDetail p={p} projects={!p.items.some((it) => it.at)} drops={look === 'orbs'} />
           </FocusPanel>
         ))
       }

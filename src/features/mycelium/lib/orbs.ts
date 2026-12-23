@@ -1,0 +1,33 @@
+// The orbs look: each silo, and each Sandbox app, is a ball of grainy,
+// glassy colour (painted by orbs.client.ts).
+
+/** An orb's colours, as [deep, body, bright, accent, light], and where in the
+ * flow it starts: each seed is a different pattern. `line`: its colour in the
+ * lines between projects. */
+export const orbs: Record<string, { colors: [string, string, string, string, string]; seed: number; line: string }> = {
+  recording: { colors: ['#5f8fc6', '#8db4d8', '#efc3a6', '#c9dbe8', '#fff1e2'], seed: 3.4, line: '#f0702a' },
+  decamp: { colors: ['#9484cc', '#c0b2e2', '#f3e8bc', '#e9cfd4', '#fffbe6'], seed: 2.6, line: '#a493e4' },
+  creators: { colors: ['#6f9a5c', '#a5c48c', '#dfe9b0', '#bcd8cc', '#fbffe8'], seed: 4.1, line: '#7cb82a' },
+  label: { colors: ['#5a70dc', '#8b9ff0', '#cdbdf4', '#f0c2de', '#eef2ff'], seed: 5.7, line: '#5a6cf2' },
+  linernotes: { colors: ['#3a1a5e', '#7a4fd0', '#f0a060', '#f6d58c', '#fff1dc'], seed: 7.2, line: '#8f63e6' },
+  maison: { colors: ['#0b3a42', '#1f8f86', '#8fe0b4', '#c98ae0', '#effff4'], seed: 8.4, line: '#4db89a' },
+};
+export const orbFor = (key: string, silo: string) => (key.toLowerCase() in orbs ? key.toLowerCase() : silo);
+export const gradId = (key: string) => `orb-${key}`;
+
+/** On the way in the orbs wait stuck together in the middle, two over two, to be
+ * picked, `k` times their size; then they break apart to their places. */
+export const lineup = (net: { w: number; h: number; nodeR: number }, i: number) => {
+  const [r, y] = net.h > net.w ? [126, 500] : [90, 262];
+  const [across, down] = [i % 2 ? 1 : -1, i < 2 ? -1 : 1];
+  return { x: net.w / 2 + across * r * 0.9, y: y + down * r * 0.9, k: r / net.nodeR };
+};
+/** and where each one's name goes: beside it, or above and below on a phone */
+export const nameAt = (net: { w: number; h: number; nodeR: number }, i: number) => {
+  const o = lineup(net, i);
+  const r = o.k * net.nodeR;
+  const [across, down] = [Math.sign(o.x - net.w / 2), i < 2 ? -1 : 1];
+  return net.h > net.w
+    ? { x: net.w / 2 + across * 140, y: o.y + down * (r + 34) + 6, anchor: 'middle' }
+    : { x: o.x + across * (r + 34), y: o.y + 4, anchor: across > 0 ? 'start' : 'end' };
+};

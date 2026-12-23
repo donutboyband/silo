@@ -1,0 +1,130 @@
+---
+// WORKING TOOL: the orbs' art, made live from a list you can add to.
+import Base from '@shared/layouts/Base.astro';
+import { subjects } from './decamp';
+
+const styles = [
+  { key: 'dark', name: 'After dark' },
+  { key: 'petals', name: 'Petals' },
+  { key: 'garden', name: 'Night garden' },
+];
+---
+
+<Base title="Orb art · Decamp">
+  <main class="art" id="art">
+    <nav class="who" aria-label="Orbs">
+      {subjects.map((s) => <button type="button" data-who={s.key}>{s.name}</button>)}
+      <button type="button" class="paper" id="paper" aria-pressed="false">Light background</button>
+    </nav>
+
+    <section class="stage">
+      <canvas id="big" role="img" aria-label="The orb's art"></canvas>
+      <div class="styles" role="group" aria-label="Style">
+        {styles.map((s) => (
+          <button type="button" data-style={s.key}>
+            <canvas aria-hidden="true"></canvas>
+            <span>{s.name}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+
+    <section class="list">
+      <form id="add">
+        <h1>What happened?</h1>
+        <div class="kinds" id="kinds" role="group" aria-label="Kind"></div>
+        <div class="row">
+          <input id="name" type="text" maxlength="60" autocomplete="off" aria-label="Name" placeholder="Name" />
+          <button type="submit" class="go">Add</button>
+        </div>
+      </form>
+
+      <div class="time">
+        <label for="when">Go back in time</label>
+        <input id="when" type="range" min="0" step="1" />
+        <span id="count"></span>
+      </div>
+
+      <ol id="log"></ol>
+
+      <div class="tools">
+        <button type="button" id="years">Pretend it's three years from now</button>
+        <button type="button" id="reset">Start over</button>
+      </div>
+    </section>
+  </main>
+</Base>
+
+<script>
+  import { studio } from './studio.client';
+  studio(document.getElementById('art')!);
+</script>
+
+<style>
+  .art {
+    --ink: #f2ede4;
+    --dim: #a39d94;
+    --line: #3a3733;
+    --bg: #161416;
+    position: fixed;
+    inset: 0;
+    display: grid;
+    grid-template: auto 1fr / 1fr 400px;
+    gap: 0 32px;
+    padding: 24px 32px;
+    overflow: auto;
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 14px/1.4 var(--f-mono);
+    font-variation-settings: 'wdth' 87;
+    transition: background 0.4s;
+  }
+  .art[data-paper] {
+    --ink: #1b191a;
+    --dim: #6b655d;
+    --line: #c3bcb1;
+    --bg: #e6e1d8;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { background: none; border: 0; padding: 0; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .who { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 16px; }
+  .who button { color: var(--dim); }
+  .who button[aria-pressed='true'], .who button:hover { color: var(--ink); }
+  .who .paper { margin-left: auto; font-size: 14px; }
+  .stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; min-width: 0; }
+  #big { width: min(64vh, 100%); aspect-ratio: 1; }
+  .styles { display: flex; gap: 36px; }
+  .styles button { display: grid; justify-items: center; gap: 8px; color: var(--dim); }
+  .styles canvas { width: 84px; height: 84px; }
+  .styles button[aria-pressed='true'] { color: var(--ink); }
+  .styles button[aria-pressed='true'] span { text-decoration: underline; text-underline-offset: 5px; }
+  .list { display: flex; flex-direction: column; gap: 24px; padding-top: 40px; min-height: 0; }
+  h1 { margin: 0 0 14px; font: 400 24px/1.2 var(--f-mono); letter-spacing: 0; }
+  .kinds { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .kinds :global(button) { padding: 7px 11px; border: 1px solid var(--line); background: none; color: var(--dim); font: inherit; cursor: pointer; }
+  .kinds :global(button[aria-pressed='true']) { border-color: var(--ink); color: var(--ink); }
+  .row { display: flex; gap: 8px; }
+  .row input { flex: 1; min-width: 0; padding: 11px 12px; background: none; border: 1px solid var(--line); border-radius: 0; }
+  .row input::placeholder { color: var(--dim); }
+  .row .go { height: auto; align-self: stretch; padding: 0 20px; background: var(--ink); color: var(--bg); }
+  .time { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; color: var(--dim); }
+  .time input { grid-row: 2; grid-column: 1 / -1; width: 100%; accent-color: var(--ink); }
+  .time span { grid-row: 1; grid-column: 2; }
+  #log { flex: 1; min-height: 80px; margin: 0; padding: 0; overflow: auto; list-style: none; border-top: 1px solid var(--line); }
+  #log :global(li) { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+  #log :global(li span) { color: var(--dim); }
+  #log :global(li.later) { opacity: 0.35; }
+  #log :global(li button) { padding: 0 6px; border: 0; background: none; color: var(--dim); font: inherit; cursor: pointer; }
+  .tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; color: var(--dim); }
+  .tools button { text-decoration: underline; text-underline-offset: 4px; }
+  .tools button:hover { color: var(--ink); }
+  @media (max-width: 900px) {
+    .art { display: block; padding: 18px; }
+    .stage { padding: 24px 0; }
+    #big { width: min(100%, 420px); }
+    .list { padding-top: 12px; }
+    #log { max-height: none; }
+    .who .paper { margin-left: 0; }
+  }
+</style>

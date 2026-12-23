@@ -10,6 +10,8 @@
 // plays a placeholder: a soft loop made in the browser with Web Audio, each
 // silo in its own key and tempo.
 import { onActivate, reduceMotion as reduce } from '@shared/lib/reveal';
+import { glowWith } from './glow.client';
+import { stir } from './orbs.client';
 
 interface Player {
   stop(): void;
@@ -17,8 +19,24 @@ interface Player {
   resume(): void;
   /** 0 to 1 */
   volume(v: number): void;
+  /** how loud it is right now, 0 to 1 */
+  level(): number;
   /** seconds played so far */
   elapsed(): number;
+}
+
+/** Listens in on `from` and says how loud it is, 0 to 1. */
+function meter(ctx: AudioContext, from: AudioNode, gain: number) {
+  const ear = ctx.createAnalyser();
+  ear.fftSize = 1024;
+  from.connect(ear);
+  const wave = new Float32Array(ear.fftSize);
+  return () => {
+    ear.getFloatTimeDomainData(wave);
+    let sum = 0;
+    for (const v of wave) sum += v * v;
+    return Math.min(1, Math.sqrt(sum / wave.length) * gain);
+  };
 }
 
 // ------------------------------------------------------------ placeholders
@@ -97,7 +115,11 @@ function placeholder(key: string, vol: number): Player {
   }, 100);
 
   const t0 = ctx.currentTime;
+  // before the volume, so it moves the same however quiet it's turned
+  const ear = ctx.createGain();
+  tone.connect(ear);
   return {
+    level: meter(ctx, ear, 14),
     pause: () => void ctx.suspend(),
     resume: () => void ctx.resume(),
     volume(v) {
@@ -127,6 +149,9 @@ function track(src: string, vol: number): Player {
   audio.loop = true;
   audio.volume = 0;
   audio.play().catch(() => {});
+  const ctx = new AudioContext();
+  const out = ctx.createMediaElementSource(audio);
+  out.connect(ctx.destination);
   let level = vol;
   let run = 0;
   const fade = (to: number, done?: () => void) => {
@@ -144,6 +169,7 @@ function track(src: string, vol: number): Player {
   };
   fade(level);
   return {
+    level: meter(ctx, out, 3),
     pause: () => fade(0, () => audio.pause()),
     resume() {
       audio.play().catch(() => {});
@@ -155,7 +181,11 @@ function track(src: string, vol: number): Player {
       audio.volume = v;
     },
     elapsed: () => audio.currentTime,
-    stop: () => fade(0, () => audio.pause()),
+    stop: () =>
+      fade(0, () => {
+        audio.pause();
+        ctx.close();
+      }),
   };
 }
 
@@ -171,9 +201,14 @@ const ring = (t: string) => {
 const clock = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 export function initJukebox(root: HTMLElement) {
-  const boxes = [...root.querySelectorAll<SVGGElement>('.jukebox')];
-  if (!boxes.length) return;
-  const keys = [...boxes[0].querySelectorAll<SVGGElement>('.jb-btn')].map((b) => b.dataset.play!);
+  const boxes = [...root.querySelectorAll<SVGSVGElement>('.net')];
+  // the play buttons: on each drawing's record, by its nodes (glow), or in the
+  // player's list (orbs)
+  const btns = [...root.querySelectorAll<HTMLElement | SVGGElement>('.jb-btn')];
+  const { look } = document.documentElement.dataset;
+  let settle: (() => void) | undefined;
+  if (!btns.length) return;
+  const keys = [...new Set(btns.map((b) => b.dataset.play!))];
   let playing = '';
   let paused = false;
   let player: Player | null = null;
@@ -187,6 +222,7 @@ export function initJukebox(root: HTMLElement) {
   const toggle = $<HTMLButtonElement>('.pl-toggle');
   const mute = $<HTMLButtonElement>('.pl-mute');
   const slider = $<HTMLInputElement>('.pl-slider');
+  const list = bar.querySelector<HTMLElement>('.pl-list'); // the orbs look only
 
   // volume, remembered between visits
   let vol = 0.8;
@@ -214,7 +250,7 @@ export function initJukebox(root: HTMLElement) {
       const g = box.querySelector<SVGGElement>(`.jb-thread[data-for="${key}"]`);
       if (!g) return;
       g.classList.toggle('on', on);
-      if (reduce.matches || !box.ownerSVGElement!.checkVisibility()) return;
+      if (reduce.matches || !box.checkVisibility()) return;
       g.querySelectorAll<SVGPathElement>('path').forEach((p) => {
         p.animate(
           { strokeDashoffset: on ? [1.5, 0] : [0, 1.5] },
@@ -229,26 +265,32 @@ export function initJukebox(root: HTMLElement) {
   function show(key: string) {
     if (key) root.dataset.playing = key;
     else delete root.dataset.playing;
-    let btn: SVGGElement | null = null;
-    boxes.forEach((box) => {
-      box.querySelectorAll<SVGGElement>('.jb-btn').forEach((b) => {
-        const on = b.dataset.play === key;
-        if (on) btn = b;
-        b.setAttribute('aria-pressed', String(on));
-        b.setAttribute('aria-label', `${on ? 'Stop' : 'Play'} ${b.dataset.name}`);
-      });
+    const b = btns.find((b) => b.dataset.play === key);
+    btns.forEach((b) => {
+      const on = b.dataset.play === key;
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', list ? `${on ? 'Playing' : 'Play'} ${b.dataset.name}` : `${on ? 'Stop' : 'Play'} ${b.dataset.name}`);
     });
-    const b = btn as SVGGElement | null;
     const name = b?.dataset.title ?? b?.dataset.name ?? '';
     boxes.forEach((box) => {
-      box.querySelector('.jb-now textPath')!.textContent = ring(b ? `Now playing · ${name}` : 'Pick a silo');
+      const now = box.querySelector('.jb-now textPath');
+      if (now) now.textContent = ring(b ? `Now playing · ${name}` : 'Pick a silo');
     });
 
     // the strip
     clearInterval(ticker);
-    bar.dataset.open = String(!!b);
-    bar.inert = !b;
-    if (!b) return;
+    // with a list to pick from it stays, quiet, once you're in
+    const there = !!b || (!!list && !root.classList.contains('intro'));
+    bar.dataset.open = String(there);
+    bar.inert = !there;
+    bar.toggleAttribute('data-idle', !b);
+    if (!b) {
+      if (list) {
+        delete bar.dataset.pillar;
+        title.textContent = 'Choose a silo to play';
+      }
+      return;
+    }
     bar.dataset.pillar = key;
     silo.textContent = b.dataset.title ? `${b.dataset.name}${b.dataset.artist ? ` · ${b.dataset.artist}` : ''}` : 'Now playing';
     title.textContent = name;
@@ -266,6 +308,8 @@ export function initJukebox(root: HTMLElement) {
   function pick(key: string) {
     player?.stop();
     player = null;
+    settle?.();
+    settle = undefined;
     setPaused(false);
     if (playing) strand(playing, false);
     if (playing === key || !key) {
@@ -274,8 +318,11 @@ export function initJukebox(root: HTMLElement) {
       return;
     }
     playing = key;
-    const btn = boxes[0].querySelector<SVGGElement>(`.jb-btn[data-play="${key}"]`)!;
+    const btn = btns.find((b) => b.dataset.play === key)!;
     player = btn.dataset.src ? track(btn.dataset.src, level()) : placeholder(key, level());
+    const sound = () => (paused ? 0 : (player?.level() ?? 0));
+    if (look === 'glow') settle = glowWith(root, key, sound);
+    if (look === 'orbs') settle = stir(key, sound);
     // picked on the way in: the record settles and the nodes burst out first
     const entering = root.classList.contains('intro');
     if (entering) root.dispatchEvent(new CustomEvent('myc-enter'));
@@ -286,9 +333,62 @@ export function initJukebox(root: HTMLElement) {
   /** the silo before or after the one playing, round the record */
   const step = (by: number) => pick(keys[(keys.indexOf(playing) + by + keys.length) % keys.length]);
 
-  boxes.forEach((box) =>
-    box.querySelectorAll<SVGGElement>('.jb-btn').forEach((btn) => onActivate(btn, () => pick(btn.dataset.play!))),
-  );
+  if (!list) btns.forEach((btn) => onActivate(btn as SVGGElement, () => pick(btn.dataset.play!)));
+  else {
+    // the orbs look: the player's orb opens the list, each silo's orb popping
+    // out of it; picking one plays it
+    const opener = $<HTMLButtonElement>('.pl-pick');
+    const open = (on: boolean) => {
+      if (list.hidden === !on) return;
+      opener.setAttribute('aria-expanded', String(on));
+      list.hidden = !on;
+      if (!on) return;
+      (btns.find((b) => b.dataset.play === playing) ?? btns[0]).focus({ preventScroll: true });
+      if (reduce.matches) return;
+      const from = opener.querySelector('.pl-disc')!.getBoundingClientRect();
+      btns.forEach((b, i) => {
+        const orb = b.querySelector<HTMLElement>('.pl-orb')!;
+        const at = orb.getBoundingClientRect();
+        const wait = (btns.length - 1 - i) * 45;
+        orb.animate(
+          { transform: [`translate(${from.left + from.width / 2 - at.left - at.width / 2}px, ${from.top + from.height / 2 - at.top - at.height / 2}px) scale(0.5)`, 'none'] },
+          { duration: 520, delay: wait, easing: 'cubic-bezier(0.3, 1.35, 0.5, 1)', fill: 'backwards' },
+        );
+        b.querySelectorAll('.pl-name, .pl-eq').forEach((n) => n.animate({ opacity: [0, 1] }, { duration: 250, delay: wait + 200, fill: 'backwards' }));
+      });
+    };
+    opener.addEventListener('click', () => open(list.hidden));
+    $('.pl-info').addEventListener('click', () => open(list.hidden));
+    btns.forEach((b) =>
+      b.addEventListener('click', () => {
+        if (b.dataset.play !== playing) pick(b.dataset.play!);
+        else if (paused) toggle.click();
+        open(false);
+        opener.focus({ preventScroll: true });
+      }),
+    );
+    document.addEventListener('pointerdown', (e) => {
+      // (the shape in the middle opens and closes it itself)
+      if (!bar.contains(e.target as Node) && !(e.target as Element).closest('.middle')) open(false);
+    });
+    // Escape closes the list first, before it closes the silo
+    document.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key !== 'Escape' || list.hidden) return;
+        e.stopImmediatePropagation();
+        open(false);
+        opener.focus({ preventScroll: true });
+      },
+      true,
+    );
+    // there from the start, or once in without sound
+    show('');
+    root.addEventListener('myc-in', () => playing || show(''));
+  }
+
+  // a node picked on the way in (trial looks)
+  root.addEventListener('myc-pick', (e) => pick((e as CustomEvent<string>).detail));
 
   toggle.addEventListener('click', () => {
     if (!player) return;
@@ -298,7 +398,10 @@ export function initJukebox(root: HTMLElement) {
   });
   $('.pl-prev').addEventListener('click', () => step(-1));
   $('.pl-next').addEventListener('click', () => step(1));
-  $('.pl-close').addEventListener('click', () => pick(''));
+  $('.pl-close').addEventListener('click', () => {
+    pick('');
+    if (!$('.pl-list').hidden) $('.pl-pick').click(); // its list goes with it
+  });
   mute.addEventListener('click', () => {
     muted = !muted;
     player?.volume(level());

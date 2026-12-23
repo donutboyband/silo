@@ -3,27 +3,89 @@
 // description, then its projects. (Email sign-up and social accounts are
 // Decamp-wide, in the top bar.) One narrow column, scaled down by --fit until it fits on screen.
 import type { Pillar } from '@shared/content/catalog';
+import { dots, GLYPH_ROWS } from '@shared/lib/dotmatrix';
 import { linkAttrs } from '@shared/lib/links';
 
 interface Props {
   p: Pillar;
   /** false: leave the projects out entirely (just the summary) */
   projects?: boolean;
+  /** the orbs look (look-orbs.css): projects with a list open to show it, and
+   * the silo's website, if it has one, is the arrow beside its name */
+  drops?: boolean;
 }
-const { p, projects = true } = Astro.props;
+const { p, projects = true, drops = false } = Astro.props;
+const Site = p.url ? 'a' : 'span';
+const rows: Pillar['items'] | NonNullable<Pillar['rows']> = (drops && p.rows) || p.items;
+const listed = projects || (drops && !!p.rows);
+// a place, spelled out in the banner's lights
+const lights = (text: string) => dots(text, 0, 0);
 ---
 
 <div class="silo-detail">
-<h2 class="panel-title" id={`focus-${p.key}-title`}>{p.name}</h2>
+<h2 class="panel-title" id={`focus-${p.key}-title`}>
+  {drops && (p.url || p.siteSoon) ? (
+    <Site class="site" {...(p.url ? linkAttrs(p.url) : {})}>
+      {p.name}<span class="site-arr" aria-hidden="true">↗</span>{!p.url && <small class="site-soon">Soon</small>}
+    </Site>
+  ) : p.name}
+</h2>
 
 <div class="panel-intro">
   {/* a blank line in the copy starts a new paragraph */}
   {p.desc.split('\n\n').map((para) => <p class="panel-desc">{para}</p>)}
 </div>
 
-{projects && (
-<ul class="items">
-  {p.items.map((it) => {
+{listed && (
+<ul class:list={['items', { drops: drops && rows.some((it) => it.list) }]}>
+  {rows.map((it, n) => {
+    if (drops && it.list) {
+      return (
+        <li class="drop-row">
+          {/* (sharing a name, only one is open at a time) */}
+          <details name={`drops-${p.key}`} data-drop={it.name}>
+            <summary class="item">
+              <span class="drop-mark" aria-hidden="true">{'/'.repeat(n + 1)}</span>
+              <span class="item-name">{it.name}</span>
+              <span class="drop-arr" aria-hidden="true">↓</span>
+            </summary>
+            <ol class="drop-list">
+              {it.list.map((d, i) => {
+                const Row = d.url ? 'a' : 'span';
+                const led = d.place ? lights(d.place) : undefined;
+                return (
+                  <li>
+                    <Row class:list={['drop-item', { waiting: d.soon, issue: d.issue }]} data-item={d.item} {...(d.url ? linkAttrs(d.url) : {})}>
+                      {d.issue ? (
+                        <span class="drop-no"><i>Issue</i> <i>{d.issue}</i></span>
+                      ) : (
+                        <span class="drop-no" aria-hidden="true"><i>#</i><i>{i + 1}</i></span>
+                      )}
+                      <span class="drop-what">
+                        {d.name && <span class="drop-name">{d.name}{d.url && !d.place && <span class="arr">↗</span>}</span>}
+                        {led && (
+                          <span class="drop-place">
+                            <span class="sr">{d.place}</span>
+                            <svg class="lights" viewBox={`-0.5 0 ${led.cols + 1} ${GLYPH_ROWS}`} aria-hidden="true">
+                              <path class="glow" d={led.d} />
+                              <path d={led.d} />
+                            </svg>
+                            {d.url && <span class="arr">↗</span>}
+                          </span>
+                        )}
+                        {d.soon && <span class="drop-soon">Coming soon</span>}
+                      </span>
+                    </Row>
+                  </li>
+                );
+              })}
+            </ol>
+          </details>
+          {it.url && <a class="drop-out" {...linkAttrs(it.url)} aria-label={`Go to ${it.name}`}>↗</a>}
+        </li>
+      );
+    }
+    if (!('desc' in it)) return null;
     const Tag = it.soon || !it.url ? 'span' : 'a';
     return (
       <li>
@@ -40,7 +102,7 @@ const { p, projects = true } = Astro.props;
 </ul>
 )}
 
-{p.url && (
+{p.url && !drops && (
   <a class="more" {...linkAttrs(p.url)}>
     {p.urlLabel ?? 'More'} ↗
   </a>

@@ -31,7 +31,7 @@ export function initMycelium(root: HTMLElement) {
       .forEach((p, i) => {
         p.animate(
           { strokeDashoffset: [1.5, 0] },
-          { duration: 1800 + (i % 7) * 260, delay: lag + (i % 11) * 90, easing: 'cubic-bezier(0.3, 0.6, 0.3, 1)', fill: 'backwards' },
+          { duration: Number(p.dataset.dur ?? 1800 + (i % 7) * 260), delay: lag + Number(p.dataset.delay ?? (i % 11) * 90), easing: 'cubic-bezier(0.3, 0.6, 0.3, 1)', fill: 'backwards' },
         );
       });
   };
@@ -39,9 +39,11 @@ export function initMycelium(root: HTMLElement) {
   const enterBtn = root.querySelector<HTMLButtonElement>('.enter')!;
   if (root.classList.contains('intro')) {
     const bodies = [...root.querySelectorAll<SVGGElement>('.node-body')];
+    // the trial looks have no record: their nodes wait in view, lined up
+    const unseen = document.documentElement.dataset.look ? 1 : 0;
     const tucked = (b: SVGGElement) => `translate(${b.dataset.dx}px, ${b.dataset.dy}px) scale(${b.dataset.k})`;
     const breakOut = bodies.map((b, i) =>
-      b.animate([{ transform: tucked(b), opacity: 0 }, { transform: 'none', opacity: 1 }], {
+      b.animate([{ transform: tucked(b), opacity: unseen }, { transform: 'none', opacity: 1 }], {
         duration: 1150,
         delay: 250 + (i % 4) * 70,
         easing: EASE,
@@ -59,12 +61,25 @@ export function initMycelium(root: HTMLElement) {
       entered = true;
       enterBtn.closest('.enter-wrap')?.remove();
       root.classList.remove('intro');
+      root.dispatchEvent(new CustomEvent('myc-in'));
       try {
         sessionStorage.setItem('silo-entered', '1');
       } catch {}
       breakOut.forEach((a) => a.play());
       Promise.all(breakOut.map((a) => a.finished)).then(() => root.classList.remove('mixing'));
-      drawWeb(700);
+      // the projects come out of their silos' orbs once those have landed,
+      // then the lines between them
+      const moons = [...shownNet().querySelectorAll<SVGGElement>('.moon-body')];
+      moons.forEach((m, i) => {
+        const [x, y] = m.dataset.in!.split(' ');
+        m.animate([{ transform: `translate(${x}px, ${y}px) scale(0.4)`, opacity: 1 }, { transform: 'none', opacity: 1 }], {
+          duration: 900,
+          delay: 950 + i * 45,
+          easing: 'cubic-bezier(0.3, 1.45, 0.5, 1)',
+          fill: 'backwards',
+        });
+      });
+      drawWeb(moons.length ? 1700 : 700);
     };
     enterBtn.addEventListener('click', enter);
     root.addEventListener('myc-enter', enter);
@@ -113,6 +128,20 @@ export function initMycelium(root: HTMLElement) {
         );
       });
     });
+
+    // The orbs look: its projects travel out to their places in the colony,
+    // each arriving as its strand does, and home again when it folds.
+    if (!reduce.matches && (open || !root.classList.contains('focused'))) {
+      shownNet()
+        .querySelectorAll<SVGGElement>(`.moon[data-node="${key}"] .moon-body`)
+        .forEach((m) => {
+          const [x, y, k] = m.dataset.out!.split(' ');
+          const out = { transform: `translate(${x}px, ${y}px) scale(${k})`, opacity: 1 };
+          const home = { transform: 'none', opacity: 1 };
+          if (open) m.animate([home, out], { duration: Number(m.dataset.delay) + 300, easing: 'cubic-bezier(0.5, 0, 0.2, 1)' });
+          else m.animate([out, home], { duration: 850, easing: EASE });
+        });
+    }
 
     // Threads to projects in other silos grow out from this silo's end once
     // its own strands are in, and lead to the other end.
@@ -166,8 +195,14 @@ export function initMycelium(root: HTMLElement) {
     const stops = [...was.querySelectorAll('stop')];
     const start = stops.map((st) => Number(st.getAttribute('offset')));
     const goal = [...next.querySelectorAll('stop')].map((st) => 1 - Number(st.getAttribute('offset'))).reverse();
+    // and so does where it fades out (the orbs look)
+    const seen = (g: Element) => [...g.querySelectorAll('stop')].map((st) => Number(st.getAttribute('stop-opacity') ?? 1));
+    const [seenWas, seenNext] = [seen(was), seen(next).reverse()];
     const done = () => {
-      stops.forEach((st, i) => st.setAttribute('offset', String(start[i])));
+      stops.forEach((st, i) => {
+        st.setAttribute('offset', String(start[i]));
+        st.setAttribute('stop-opacity', String(seenWas[i]));
+      });
       // unless we've since turned back
       if (br.dataset.from === end) lines.setAttribute('stroke', `url(#${next.id})`);
     };
@@ -176,7 +211,10 @@ export function initMycelium(root: HTMLElement) {
     const step = (now: number) => {
       const t = Math.min(1, (now - t0) / TRAVEL);
       if (t === 1 || br.dataset.from !== end) return done();
-      stops.forEach((st, i) => st.setAttribute('offset', (start[i] + (goal[i] - start[i]) * easeInOut(t)).toFixed(3)));
+      stops.forEach((st, i) => {
+        st.setAttribute('offset', (start[i] + (goal[i] - start[i]) * easeInOut(t)).toFixed(3));
+        st.setAttribute('stop-opacity', (seenWas[i] + (seenNext[i] - seenWas[i]) * easeInOut(t)).toFixed(3));
+      });
       requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
@@ -203,8 +241,74 @@ export function initMycelium(root: HTMLElement) {
     requestAnimationFrame(step);
   }
 
+  // ---------- one project (the orbs look) ----------
+  // Opening one on its silo's page leans in on it a little: the view eases
+  // closer, it swells, and the rest step back.
+  /** the open silo's view with nothing picked, and the part of it that's clear (shares of it) */
+  let base: { svg: SVGSVGElement; key: string; box: number[]; lo: number; hi: number; foot: number } | null = null;
+  const pickedIn = (key: string) => key ? panelFor(key).querySelector<HTMLElement>('details[open][data-drop]')?.dataset.drop : undefined;
+  const ringsOf = (svg: Element, key: string, name?: string) =>
+    [...svg.querySelectorAll<SVGGElement>('.rings')].find((g) => g.dataset.node === key && g.dataset.name === name);
+  /** closes the open project's rings, if it has any */
+  function closeRings() {
+    const name = orbs ? pickedIn(current) : undefined;
+    if (!name || !ringsOf(root, current, name)) return false;
+    panelFor(current).querySelector<HTMLDetailsElement>('details[open][data-drop]')!.open = false;
+    return true;
+  }
+  function leanIn() {
+    const { svg, key, box, lo, hi, foot } = base!;
+    const name = pickedIn(key);
+    const tip = name && [...svg.querySelectorAll<SVGGElement>(`.colony[data-node="${key}"] .tip`)].find((t) => t.dataset.name === name);
+    if (!tip) return box;
+    const at = tip.transform.baseVal.getItem(0).matrix;
+    // The Label's: it comes to the middle, with room for its rings
+    const round = ringsOf(svg, key, name);
+    if (round) {
+      const R = Number(round.dataset.far) + Number(round.dataset.r) * 0.6;
+      const w = Math.max(((2 * R) / (1 - foot)) * (box[2] / box[3]), (2 * R) / (hi - lo)), h = (w * box[3]) / box[2];
+      return [at.e - ((lo + hi) / 2) * w, at.f - ((1 - foot) / 2) * h, w, h];
+    }
+    // what has to be in view: it, and what comes out of it
+    const b0 = tip.getBBox();
+    const l = at.e + b0.x, r = l + b0.width, t = at.f + b0.y, b = t + b0.height;
+    const [x0, y0, vw, vh] = box;
+    const w = Math.max(vw / (phone.matches ? 1.3 : 1.12), (r - l + 24) / (hi - lo)), h = (w * vh) / vw;
+    // partway from where it is to the middle of the space, and never cut off
+    const ease = (from: number, mid: number) => from + (mid - from) * 0.3;
+    const cx = (l + r) / 2, cy = (t + b) / 2;
+    let x = cx - ease((cx - x0) / vw, (lo + hi) / 2) * w;
+    let y = cy - ease((cy - y0) / vh, (1 - foot) / 2) * h;
+    x = Math.min(l - 12 - lo * w, Math.max(r + 12 - hi * w, x));
+    y = Math.min(t - 12, Math.max(b + 12 - (1 - foot) * h, y));
+    return [x, y, w, h];
+  }
+  function markPicked() {
+    const name = orbs ? pickedIn(current) : undefined;
+    root.querySelectorAll<SVGGElement>('.colony').forEach((c) => {
+      // (Decamp Mag's Locations isn't an orb of its own: nothing to lean in on)
+      const ours = c.dataset.node === current && [...c.querySelectorAll<SVGGElement>('.tip')].some((t) => t.dataset.name === name);
+      c.classList.toggle('leant', ours);
+      c.classList.toggle('ringed', ours && !!ringsOf(root, current, name));
+      c.querySelectorAll<SVGGElement>('.tip').forEach((t) => t.classList.toggle('picked', ours && t.dataset.name === name));
+    });
+  }
+  if (document.documentElement.dataset.look === 'orbs') {
+    let due = 0;
+    // (going from one to another, both say so: once is enough)
+    root.addEventListener('toggle', (e) => {
+      if (!(e.target as Element).matches('details[data-drop]')) return;
+      cancelAnimationFrame(due);
+      due = requestAnimationFrame(() => {
+        markPicked();
+        if (current && base?.key === current && base.svg.checkVisibility()) tweenBox(base.svg, leanIn(), false, 1100);
+      });
+    }, true);
+  }
+
   // Fade everything but the chosen colony (or bring it all back).
   // (.dimmed holds the faded opacity once the fade is done.)
+  const orbs = document.documentElement.dataset.look === 'orbs';
   function fadeOthers(svg: SVGSVGElement, key: string | null, still = false, leaving?: string) {
     svg.querySelectorAll<SVGGElement>('.web, .colony, .jukebox').forEach((g) => {
       const dim = key !== null && !(g.classList.contains('colony') && g.dataset.node === key);
@@ -214,7 +318,7 @@ export function initMycelium(root: HTMLElement) {
       // a silo tied to this one dims less, so the thread leads somewhere
       g.classList.toggle('linked', dim && !!g.dataset.node && threadsBetween(g.dataset.node, key!).length > 0);
       const to = getComputedStyle(g).opacity;
-      if (dim && was !== to && !still && !reduce.matches) g.animate({ opacity: [was, to] }, { duration: 600, delay: leaving && g.dataset.node === leaving ? TRAVEL * 0.45 : 0, fill: 'backwards' });
+      if ((dim || orbs) && was !== to && !still && !reduce.matches) g.animate({ opacity: [was, to] }, { duration: 600, delay: leaving && g.dataset.node === leaving ? TRAVEL * 0.45 : 0, fill: 'backwards' });
     });
   }
 
@@ -233,11 +337,23 @@ export function initMycelium(root: HTMLElement) {
   // step down. (--fit is set through the CSSOM, which the CSP allows.)
   function fit(panel: HTMLElement) {
     panel.style.removeProperty('--fit');
-    if (phone.matches || panel.scrollHeight <= panel.clientHeight + 1) return;
-    let k = Math.ceil((panel.clientHeight / panel.scrollHeight) * 25) / 25;
+    if (phone.matches) return;
+    // leave room for its longest dropdown, so opening one doesn't run off the page
+    const detail = panel.querySelector('.silo-detail')!;
+    const lists = [...panel.querySelectorAll<HTMLDetailsElement>('details')].map((d) => ({ h: d.querySelector<HTMLElement>('.drop-list')!.offsetHeight }));
+    const tall = () => {
+      if (!lists.length) return panel.scrollHeight;
+      const f = Number(panel.style.getPropertyValue('--fit') || 1);
+      const longest = Math.max(...lists.map((l) => l.h)) * f;
+      const showing = panel.querySelector<HTMLElement>('details[open] .drop-list')?.offsetHeight ?? 0;
+      const foot = detail.getBoundingClientRect().bottom - panel.getBoundingClientRect().top + panel.scrollTop + parseFloat(getComputedStyle(panel).paddingBottom);
+      return Math.max(panel.scrollHeight, foot + longest - showing);
+    };
+    if (tall() <= panel.clientHeight + 1) return;
+    let k = Math.ceil((panel.clientHeight / tall()) * 25) / 25;
     for (;;) {
       panel.style.setProperty('--fit', String(k));
-      if (panel.scrollHeight <= panel.clientHeight + 1 || k <= 0.6) return;
+      if (tall() <= panel.clientHeight + 1 || k <= 0.6) return;
       k = Math.max(0.6, Math.round((k - 0.04) * 100) / 100);
     }
   }
@@ -273,20 +389,47 @@ export function initMycelium(root: HTMLElement) {
     // Zoom so the colony fills the part of the drawing the page doesn't cover.
     const [, , W0, H0] = fullBox.get(svg)!;
     const ratio = W0 / H0;
-    const box = svg.querySelector<SVGGElement>(`.colony[data-node="${key}"]`)!.getBBox();
+    const col = svg.querySelector<SVGGElement>(`.colony[data-node="${key}"]`)!;
+    // (the orbs look: measured as it will be once its name has moved)
+    const moving = orbs ? col.getAnimations({ subtree: true }).filter((a) => a instanceof CSSTransition) : [];
+    const were = moving.map((a) => a.currentTime);
+    moving.forEach((a) => (a.currentTime = Number(a.effect!.getComputedTiming().endTime) - 0.1));
+    // (Decamp's orb is wherever the sun is: sunmap.client.ts. Measured from its own place)
+    const disc = col.querySelector<SVGGElement>('.node')!;
+    const off = disc.style.translate;
+    disc.style.translate = '';
+    const box = col.getBBox();
+    disc.style.translate = off;
+    // (and room for it over the map)
+    if (orbs && key === 'decamp') (box.y -= 64), (box.height += 64);
+    moving.forEach((a, i) => (a.currentTime = were[i]));
+    // (and as close in as Silo Recording, the widest, so orbs and names are one
+    // size from page to page; Decamp's map fits itself)
+    const span = orbs && key !== 'decamp' ? svg.querySelector<SVGGElement>('.colony[data-node="recording"]')!.getBBox() : box;
+    const [bw, bh] = [Math.max(box.width, span.width), Math.max(box.height, span.height)];
     // The page sits on the right or the left (CSS), so the colony takes the
     // other side.
     const r = svg.getBoundingClientRect();
     const pr = panel.getBoundingClientRect();
     const onLeft = pr.left + pr.width / 2 < r.left + r.width / 2;
-    const free = onLeft ? r.right - pr.right : pr.left - r.left;
+    // (the orbs look: all the way to the window's edge, past the drawing's)
+    const [from, to] = orbs ? [0, document.documentElement.clientWidth] : [r.left, r.right];
+    const free = onLeft ? to - pr.right : pr.left - from;
     const share = phone.matches ? 1 : Math.min(1, Math.max(0.3, free / r.width));
     const pad = 28;
-    const vw = Math.max((box.width + 2 * pad) / share, (box.height + 2 * pad) * ratio, W0 * 0.42);
+    // the orbs look: the player's always along the bottom, so stay clear of it
+    const foot = orbs && !phone.matches ? Math.min(0.2, 34 / r.height) : 0;
+    const vw = Math.max((bw + 2 * pad) / share, ((bh + 2 * pad) / (1 - foot)) * ratio, W0 * 0.42);
     const vh = vw / ratio;
     const cx = box.x + box.width / 2;
-    const x0 = !phone.matches && onLeft ? cx - vw * (1 - share / 2) : cx - (vw * share) / 2;
-    tweenBox(svg, [x0, box.y + box.height / 2 - vh / 2, vw, vh], still, via ? TRAVEL : undefined);
+    const middle = onLeft ? to - free / 2 : from + free / 2;
+    const x0 = cx - vw * (phone.matches ? 0.5 : orbs ? (middle - r.left) / r.width : onLeft ? 1 - share / 2 : share / 2);
+    const y0 = box.y + box.height / 2 - (vh * (1 - foot)) / 2;
+    const lo = phone.matches ? 0.02 : (onLeft ? pr.right - r.left : from - r.left) / r.width;
+    const hi = phone.matches ? 0.98 : (onLeft ? to - r.left : pr.left - r.left) / r.width;
+    base = { svg, key, box: [x0, y0, vw, vh], lo, hi, foot };
+    markPicked();
+    if (switching || !orbs) tweenBox(svg, orbs ? leanIn() : base.box, still, via ? TRAVEL : undefined);
 
     // The page grows out of the node as a circle, like the About panel.
     if (switching && !still && !reduce.matches) {
@@ -296,7 +439,7 @@ export function initMycelium(root: HTMLElement) {
       // node will be by then
       const at = disc.transform.baseVal.getItem(0).matrix;
       const x = (via ? r.left + ((at.e - x0) / vw) * r.width : now.left + now.width / 2) - pr.left;
-      const y = (via ? r.top + ((at.f - (box.y + box.height / 2 - vh / 2)) / vh) * r.height : now.top + now.height / 2) - pr.top;
+      const y = (via ? r.top + ((at.f - y0) / vh) * r.height : now.top + now.height / 2) - pr.top;
       panel.animate(
         { clipPath: [circle(0, x, y), circle(Math.hypot(pr.width, pr.height) * 1.2, x, y)] },
         { duration: 800, delay: via ? TRAVEL * 0.6 : 150, easing: EASE, fill: 'backwards' },
@@ -304,17 +447,20 @@ export function initMycelium(root: HTMLElement) {
     }
 
     if (project) {
-      const row = [...panel.querySelectorAll<HTMLElement>('.item')].find((it) =>
-        it.querySelector('.item-name')?.textContent?.trim().startsWith(project),
-      );
+      const row =
+        panel.querySelector<HTMLElement>(`[data-item="${CSS.escape(project)}"]`) ??
+        [...panel.querySelectorAll<HTMLElement>('.item')].find((it) => it.querySelector('.item-name')?.textContent?.trim().startsWith(project));
       if (row) {
+        const drop = row.closest('details');
+        if (drop) drop.open = true;
         row.classList.remove('flash');
         void row.offsetWidth;
         row.classList.add('flash');
-        row.scrollIntoView({ behavior: reduce.matches ? 'auto' : 'smooth', block: 'nearest' });
+        if (switching || !orbs || !phone.matches) row.scrollIntoView({ behavior: reduce.matches ? 'auto' : 'smooth', block: 'nearest' });
       }
     }
-    if (phone.matches && !still) {
+    // (the orbs look: picking an orb there keeps you with the drawing)
+    if (phone.matches && !still && (switching || !orbs)) {
       setTimeout(() => panel.scrollIntoView({ behavior: reduce.matches ? 'auto' : 'smooth' }), reduce.matches ? 0 : via ? TRAVEL + 500 : 1000);
     }
   }
@@ -327,6 +473,7 @@ export function initMycelium(root: HTMLElement) {
     const svg = shownNet();
     const panel = panelFor(key);
     root.classList.remove('focused');
+    markPicked();
     setColony(key, false);
     fadeOthers(svg, null);
     tweenBox(svg, fullBox.get(svg)!);
@@ -341,7 +488,11 @@ export function initMycelium(root: HTMLElement) {
   root.querySelectorAll<SVGGElement>('.node').forEach((node) => {
     const key = node.closest<SVGGElement>('.colony')!.dataset.node!;
     // in focus: click to back out; otherwise: grow it and bring it into focus
-    onActivate(node, () => (current === key ? unfocus() : focusOn(key)));
+    onActivate(node, () => {
+      // on the way in, picking a block plays it
+      if (root.classList.contains('intro')) return root.dispatchEvent(new CustomEvent('myc-pick', { detail: key }));
+      current === key ? unfocus() : focusOn(key);
+    });
   });
   // a thread to another silo's project: go to that project
   root.querySelectorAll<SVGPathElement>('.bridge-hit').forEach((hit) => {
@@ -356,13 +507,16 @@ export function initMycelium(root: HTMLElement) {
     // a project with its own website: the dot opens it (and its row lights up here)
     onActivate(tip, () => {
       if (tip.dataset.url) window.open(tip.dataset.url, '_blank', 'noopener');
+      // (the orbs look: picked again, it takes its small ones back in)
+      const drop = orbs && panelFor(col.dataset.node!).querySelector<HTMLDetailsElement>(`details[open][data-drop="${CSS.escape(tip.dataset.name!)}"]`);
+      if (drop) return void (drop.open = false);
       focusOn(col.dataset.node!, tip.dataset.name!);
     });
   });
   // Click anywhere off the drawing and its page to back out. The press has to
   // start out there too, so dragging to select text doesn't count, nor does a
   // click that's only closing an open menu.
-  const keep = '.focus, .colony, .bridge, .jukebox, .player, a, button, input, label, dialog, [role="button"]';
+  const keep = '.focus, .colony, .moon, .rings, .bridge, .jukebox, .player, a, button, input, label, dialog, [role="button"]';
   const isOut = (e: Event) => e.target instanceof Element && !e.target.closest(keep);
   let pressedOut = false;
   document.addEventListener(
@@ -371,7 +525,8 @@ export function initMycelium(root: HTMLElement) {
     true,
   );
   document.addEventListener('click', (e) => {
-    if (current && pressedOut && isOut(e)) unfocus();
+    // (out of the rings first, if they're open)
+    if (current && pressedOut && isOut(e) && !closeRings()) unfocus();
   });
   // Back is a link home, so it works without JS too.
   root.querySelectorAll<HTMLElement>('[data-focus-back]').forEach((b) =>
@@ -382,7 +537,7 @@ export function initMycelium(root: HTMLElement) {
   );
   // Escape belongs to the About panel while it's open (its <dialog> handles it).
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && current && !document.querySelector('dialog[open]')) unfocus();
+    if (e.key === 'Escape' && current && !document.querySelector('dialog[open]') && !closeRings()) unfocus();
   });
 
   // The browser's Back / Forward: follow the URL to a silo, or out to the drawing.

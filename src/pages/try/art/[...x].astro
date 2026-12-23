@@ -1,0 +1,10 @@
+---
+// TRIAL, on the dev server only (the build leaves it out): where the orbs' art
+// is designed. See features/portrait.
+import type { GetStaticPaths } from 'astro';
+import Studio from '@features/portrait/Studio.astro';
+
+export const getStaticPaths = (() => (import.meta.env.DEV ? [{ params: { x: undefined } }] : [])) satisfies GetStaticPaths;
+---
+
+<Studio />

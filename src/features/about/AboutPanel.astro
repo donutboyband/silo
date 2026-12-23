@@ -111,7 +111,7 @@ import { pad2 } from '@shared/lib/links';
     btn.focus();
   }
 
-  document.querySelectorAll<HTMLElement>('[data-open]').forEach((btn) => {
+  document.querySelectorAll<HTMLElement>('button[data-open]').forEach((btn) => {
     btn.addEventListener('click', () => open(btn));
   });
 

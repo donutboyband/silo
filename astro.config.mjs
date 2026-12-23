@@ -3,6 +3,8 @@ import { defineConfig } from 'astro/config';
 
 // https://astro.build/config
 export default defineConfig({
+  // it sits on top of the music player
+  devToolbar: { enabled: false },
   // No code blocks on the site, and Shiki's inline styles would break the CSP.
   markdown: { syntaxHighlight: false },
   security: {

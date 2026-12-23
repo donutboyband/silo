@@ -5,17 +5,26 @@
 import { label, pillars, type PillarKey } from '@shared/content/catalog';
 import { BUTTON_R, BUTTON_RING, LABEL_R } from './lib/jukebox-art';
 import { startInRing, type Drawing } from './lib/layouts';
-import { gradId, gradients, tiles } from './lib/glow';
+import { gradId, gradients, lineup as blockLineup, tiles } from './lib/glow';
+import { placeOf, RINGS, TAKEN } from './lib/rings';
+import { gradId as orbGradId, lineup as orbLineup, nameAt, orbFor } from './lib/orbs';
 
 type Props = Drawing & {
   /** the colony that's open on load, if any; the others start dimmed */
   open?: PillarKey;
-  look?: 'glow';
+  look?: 'glow' | 'orbs';
 };
 const { id, net, ring, open, look } = Astro.props;
-/** the glow look sets every name in braces */
-const say = (s: string) => (look === 'glow' ? `{${s}}` : s);
+/** the trial looks have no record: their nodes wait in the middle to be picked */
+const lineup = look === 'orbs' ? orbLineup : blockLineup;
+/** and they set every name in braces */
+const say = (s: string) => (look ? `{${s}}` : s);
 /** silos a thread ties to the open one: they dim less, so the thread leads somewhere */
+/** the orbs look: a thread, whose colours it runs between, and what's at each end */
+// Decamp Mag's cities hold their skylines, so they're a bit more than dots, but still small on the map
+const cityR = 18;
+const threadOf = (ends?: { name: string; node: string }[]): { class?: string; 'data-ends'?: string; 'data-who'?: string } =>
+  ends ? { class: 'thread', 'data-ends': ends.map((e) => orbFor(e.name, e.node)).join(' '), 'data-who': JSON.stringify(ends.map((e) => [e.node, e.name])) } : {};
 const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b.node === open ? [a.node] : []));
 ---
 
@@ -26,12 +35,47 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
   aria-label={`${label.name} as a mycelium network: four nodes. Choose one to grow its threads.`}
 >
   <g class:list={['web', { dimmed: !!open }]} aria-hidden="true">
-    {net.web.map((p) => <path d={p.d} stroke-width={p.w} stroke-opacity={p.o} data-pillar={p.c} pathLength="1" />)}
+    {net.web.map((p) => <path {...threadOf(p.ends)} d={p.d} stroke-width={p.w} stroke-opacity={p.o} data-pillar={p.c} pathLength="1" data-delay={p.delay} data-dur={p.dur} />)}
   </g>
+
+  {/* the orbs look: each silo's projects, waiting inside its orb. When it
+      opens they travel out to their places in its colony. */}
+  {
+    net.moons.map((m) => {
+      const n = net.nodes.find((q) => q.key === m.node)!;
+      const key = orbFor(m.name, m.node);
+      return (
+        <g
+          class="moon"
+          transform={`translate(${m.x} ${m.y})`}
+          data-node={m.node}
+          data-name={m.name}
+          aria-hidden="true"
+        >
+          <g
+            class="moon-body"
+            data-in={`${Math.round(n.x - m.x)} ${Math.round(n.y - m.y)}`}
+            data-out={`${Math.round(m.to.x - m.x)} ${Math.round(m.to.y - m.y)} ${(m.to.r / m.r).toFixed(2)}`}
+            data-delay={m.to.delay}
+          >
+            {[true, false].map((halo) => (
+              <circle class:list={['orb', { halo }]} r={m.r} data-orb={key} data-shift={m.i} fill={`url(#${orbGradId(key)})`} filter={halo ? 'url(#orb-halo)' : undefined} />
+            ))}
+          </g>
+        </g>
+      );
+    })
+  }
 
   {
     net.nodes.map((n, ni) => {
-      const start = startInRing(net, ni, ring);
+      const wait = lineup(net, ni);
+      const start = look ? { dx: wait.x - n.x, dy: wait.y - n.y, k: wait.k } : startInRing(net, ni, ring);
+      const p = pillars.find((q) => q.key === n.key)!;
+      const [tw, th] = tiles[n.key].map((v) => v * net.nodeR);
+      // where its play button goes, off its lower outer corner
+      const out = Math.sign(n.x - net.w / 2);
+      const play = { x: out * (tw / 2 + net.nodeR * 0.42), y: th / 2 - net.nodeR * 0.2, s: net.nodeR / 42 };
       return (
         <g class:list={['colony', { open: open === n.key, dimmed: open && open !== n.key, linked: linked.includes(n.key) }]} data-pillar={n.key} data-node={n.key}>
           {/* Decamp's map, the silos or the box, drawn once in Mycelium.astro */}
@@ -45,12 +89,12 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
           )}
           <g class="hyphae" aria-hidden="true">
             {n.lines.map((h) => (
-              <path d={h.d} stroke-width={h.w} stroke-opacity={h.o} pathLength="1" data-delay={h.delay} data-dur={h.dur} />
+              <path class:list={[{ tie: h.tie, thread: h.ends }]} data-ends={threadOf(h.ends)['data-ends']} data-who={threadOf(h.ends)['data-who']} d={h.d} stroke-width={h.w} stroke-opacity={h.o} pathLength="1" data-delay={h.delay} data-dur={h.dur} />
             ))}
           </g>
 
           <g class="tips">
-            {n.tips.map((t) => (
+            {n.tips.map((t, ti) => ({ t, ti, city: look === 'orbs' && n.key === 'decamp' ? cityR : 0, out: look === 'orbs' && n.key === 'decamp' ? cityR - 6 : 0 })).map(({ t, ti, city, out }) => (
               <g
                 class:list={['tip', { soon: t.soon }]}
                 transform={`translate(${t.x} ${t.y})`}
@@ -61,7 +105,7 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
                 data-name={t.name}
                 data-url={t.url}
               >
-                <circle class="tip-hit" r={t.icon ? t.icon.r * 1.15 : 16} />
+                <circle class="tip-hit" r={city ? city + 6 : t.icon ? t.icon.r * 1.15 : t.r ? t.r + 6 : 16} />
                 {look === 'glow' ? (
                   [true, false].map((halo) => {
                     const r = t.icon?.r ?? 5.5;
@@ -74,6 +118,20 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
                         height={r * 1.6}
                         fill={`url(#${gradId(t.name in gradients ? t.name : n.key)})`}
                         filter={halo ? 'url(#glow-halo)' : undefined}
+                      />
+                    );
+                  })
+                ) : look === 'orbs' ? (
+                  [true, false].map((halo) => {
+                    const key = orbFor(t.name, n.key);
+                    return (
+                      <circle
+                        class:list={['orb', t.icon && 'tip-icon', { halo }]}
+                        r={t.icon ? t.icon.r * 1.05 : (t.r ?? (city || 8))}
+                        data-orb={key}
+                        data-shift={ti}
+                        fill={`url(#${orbGradId(key)})`}
+                        filter={halo ? 'url(#orb-halo)' : undefined}
                       />
                     );
                   })
@@ -95,9 +153,27 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
                 ) : (
                   <circle class="tip-dot" r="5" />
                 )}
-                <text class="tip-label" x={t.lx} y={t.ly} text-anchor={t.anchor}>
-                  {say(t.text ?? t.name)}
-                </text>
+                {look === 'orbs' && t.buds?.map((b, i) => {
+                  const key = orbFor(t.name, n.key);
+                  return <circle class="orb bud" cx={b.x} cy={b.y} r={b.r} data-bud={`${n.key}/${t.name}#${i}`} data-place={b.place} data-orb={key} fill={`url(#${orbGradId(key)})`} />;
+                })}
+                {look === 'orbs' && t.r ? (
+                  /* its name, dead centre under it; a word to a line if it's long */
+                  <text class="tip-label name-under" y={t.r + (id === 'tall' ? 32 : 24)} text-anchor="middle">
+                    {(t.name.length > 10 ? t.name.split(' ') : [t.name]).map((line, k) => (
+                      <tspan x="0" dy={k ? '1.1em' : 0}>{line}</tspan>
+                    ))}
+                  </text>
+                ) : (
+                  <text
+                    class="tip-label"
+                    x={t.lx + (t.anchor === 'start' ? 1 : t.anchor === 'end' ? -1 : 0) * out}
+                    y={t.ly + (t.anchor === 'middle' ? Math.sign(t.ly) * out : 0)}
+                    text-anchor={t.anchor}
+                  >
+                    {city ? (t.text ?? t.name) : say(t.text ?? t.name)}
+                  </text>
+                )}
               </g>
             ))}
           </g>
@@ -115,20 +191,27 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
                 It starts in the opening ring (data-dx/dy/k) and breaks out. */}
             <g class="node-body" data-dx={start.dx} data-dy={start.dy} data-k={start.k}>
               {look === 'glow' ? (
-                [true, false].map((halo) => {
-                  const [tw, th] = tiles[n.key].map((v) => v * net.nodeR);
-                  return (
-                    <rect
-                      class:list={['node-tile', { halo }]}
-                      x={-tw / 2}
-                      y={-th / 2}
-                      width={tw}
-                      height={th}
-                      fill={`url(#${gradId(n.key)})`}
-                      filter={halo ? 'url(#glow-halo)' : 'url(#glow-soft)'}
-                    />
-                  );
-                })
+                [true, false].map((halo) => (
+                  <rect
+                    class:list={['node-tile', { halo }]}
+                    x={-tw / 2}
+                    y={-th / 2}
+                    width={tw}
+                    height={th}
+                    fill={`url(#${gradId(n.key)})`}
+                    filter={halo ? 'url(#glow-halo)' : 'url(#glow-soft)'}
+                  />
+                ))
+              ) : look === 'orbs' ? (
+                [true, false].map((halo) => (
+                  <circle
+                    class:list={['orb', 'node-tile', { halo }]}
+                    r={net.nodeR}
+                    data-orb={n.key}
+                    fill={`url(#${orbGradId(n.key)})`}
+                    filter={halo ? 'url(#orb-halo)' : undefined}
+                  />
+                ))
               ) : (
               <>
               <circle class="node-core" r={net.nodeR} />
@@ -153,12 +236,66 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
               )}
             </g>
             <text class:list={['node-label', n.labelDy > 0 ? 'below' : 'above']} y={n.labelDy} text-anchor="middle">
-              {say(n.name)}
+              {look === 'orbs' ? n.name : say(n.name)}
             </text>
           </g>
+
+          {/* the glow look: each node has its own play button (the orbs' music
+              is all picked from the player) */}
+          {look === 'glow' && (
+            <g transform={`translate(${n.x} ${n.y})`}>
+              <g class="play-at">
+                <g
+                  class="jb-btn"
+                  transform={`translate(${play.x} ${play.y}) scale(${play.s})`}
+                  data-play={p.key}
+                  data-name={p.name}
+                  data-title={p.music?.title}
+                  data-artist={p.music?.artist}
+                  data-src={p.music?.src}
+                  role="button"
+                  tabindex="0"
+                  aria-pressed="false"
+                  aria-label={`Play ${p.name}`}
+                >
+                  <circle class="play-hit" r="20" />
+                  <path class="play-go" d="M-4.5 -6.5 6.5 0-4.5 6.5Z" />
+                  <path class="play-stop" d="M-5 -5H5V5H-5Z" />
+                </g>
+              </g>
+            </g>
+          )}
         </g>
       );
     })
+  }
+
+  {/* the orbs look: what's in the middle of the four, painted by orbs.client.ts */}
+  {
+    look === 'orbs' && (
+      <g class="middle" transform={`translate(${net.w / 2} ${(net.nodes[0].y + net.nodes[2].y) / 2})`} role="button" tabindex="0" aria-label="Choose a silo to play">
+        <circle class="mid-hit" r={net.nodeR * 0.62} />
+      </g>
+    )
+  }
+
+  {/* trial looks, on the way in: names under the waiting nodes, and what to do */}
+  {
+    look && (
+      <g class="pick" aria-hidden="true">
+        {pillars.map((p, i) => {
+          const at = look === 'orbs' ? nameAt(net, i) : { x: lineup(net, i).x, y: lineup(net, i).y + net.nodeR * 1.5, anchor: 'middle' };
+          return (
+            <text class="pick-name" data-for={p.key} x={at.x} y={at.y} text-anchor={at.anchor}>
+              {say(p.name)}
+            </text>
+          );
+        })}
+        <text class="pick-prompt" x={net.w / 2} y={lineup(net, 3).y + (look === 'orbs' ? net.nodeR * lineup(net, 3).k + (net.h > net.w ? 110 : 46) : net.nodeR * 3.4)} text-anchor="middle">
+          Choose a silo to play
+        </text>
+      </g>
+    )
   }
 
   {/* threads tying projects across silos (Linernotes and Willow): shown while
@@ -188,17 +325,20 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
               x2={far.x}
               y2={far.y}
             >
-              <stop class="bridge-stop" offset={Math.min(0.3, 70 / len).toFixed(3)} data-pillar={near.node} />
-              <stop class="bridge-stop" offset={Math.min(0.65, 220 / len).toFixed(3)} data-pillar={far.node} />
+              {look === 'orbs' && <stop class="bridge-stop" offset="0" data-pillar={near.node} stop-opacity="1" />}
+              <stop class="bridge-stop" offset={Math.min(0.3, 70 / len).toFixed(3)} data-pillar={near.node} stop-opacity="1" />
+              <stop class="bridge-stop" offset={Math.min(look === 'orbs' ? 0.55 : 0.65, 220 / len).toFixed(3)} data-pillar={far.node} stop-opacity="1" />
+              {/* the orbs look: fades out on its way, the other silo out of sight */}
+              {look === 'orbs' && <stop class="bridge-stop" offset={Math.min(0.92, 430 / len).toFixed(3)} data-pillar={far.node} stop-opacity="0" />}
             </linearGradient>
           );
         })}
         <g class="bridge-lines" stroke={`url(#${id}-bridge-${i}-${open === br.b.node ? 'b' : 'a'})`} aria-hidden="true">
           {br.lines.map((l) => (
-            <path d={l.d} stroke-width={l.w} stroke-opacity={l.o} pathLength="1" data-delay={l.delay} data-dur={l.dur} />
+            <path {...threadOf(look === 'orbs' ? [br.a, br.b] : undefined)} d={l.d} stroke-width={l.w} stroke-opacity={l.o} pathLength="1" data-delay={l.delay} data-dur={l.dur} />
           ))}
         </g>
-        {(['a', 'b'] as const).map((end) => (
+        {look !== 'orbs' && (['a', 'b'] as const).map((end) => (
           <g class="bridge-tail" data-end={end} data-pillar={br[end].node} aria-hidden="true">
             {br.tails[end].map((l) => (
               <path d={l.d} stroke-width={l.w} stroke-opacity={l.o} />
@@ -210,7 +350,7 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
     ))
   }
 
-  {/* the jukebox: pick a silo's music and a strand grows to its node */}
+  {/* the jukebox (not in the trial looks): pick a silo's music and a strand grows to its node */}
   {
     net.jukebox && (
       <g class="jukebox" role="group" aria-label="Jukebox: play a silo's music">
@@ -281,4 +421,35 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
       </g>
     )
   }
+  {/* the orbs look: the names of The Label's rings, and what's pointed at on
+      them (rings.client.ts paints and moves them) */}
+  {look === 'orbs' && pillars.flatMap((p) => p.items.filter((it) => it.rings).map((it) => {
+    const t = net.nodes.find((n) => n.key === p.key)!.tips.find((t) => t.name === it.name)!;
+    const r = t.r!;
+    return (
+      <g class="rings" transform={`translate(${t.x} ${t.y})`} data-node={p.key} data-name={it.name} data-r={r} data-far={Math.round(RINGS[it.rings!.length - 1].far * r)}>
+        {it.rings!.map((ring, k) => (
+          <text class="tip-label ring-name" y={-Math.round((RINGS[k].far + 0.37) * r)} text-anchor="middle">{ring.name}</text>
+        ))}
+        {it.rings!.flatMap((ring, k) => {
+          const from = k ? (ring.of ?? it.name) : it.name;
+          const list = (k ? (ring.list ?? p.items.find((q) => q.name === ring.of)?.list) : it.list) ?? [];
+          return list.map((e, i) => (
+            <circle
+              class="ring-hit"
+              r={(TAKEN * r * 1.25).toFixed(1)}
+              role="img"
+              tabindex="0"
+              aria-label={`${ring.name}: ${e.name}`}
+              data-ring={k}
+              data-place={placeOf(k, i, list.length)}
+              data-holds={`${p.key}/${from}#${ring.list ? `${i}@${k}` : i}`}
+              data-bud={k ? undefined : `${p.key}/${it.name}#${i}`}
+              data-name={e.name}
+            />
+          ));
+        })}
+      </g>
+    );
+  }))}
 </svg>

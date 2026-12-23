@@ -1,0 +1,67 @@
+---
+// TRIAL, on the dev server only (the build leaves it out): Decamp Mag's cities as skylines.
+import type { GetStaticPaths } from 'astro';
+import Base from '@shared/layouts/Base.astro';
+
+export const getStaticPaths = (() => (import.meta.env.DEV ? [{ params: { x: undefined } }] : [])) satisfies GetStaticPaths;
+const orbs = [['all', 'Decamp Mag'], ['kalamazoo', 'Kalamazoo'], ['asheville', 'Asheville'], ['catskill', 'Catskill']];
+---
+
+<Base title="Skylines · Decamp">
+  <main class="sky">
+    {orbs.map(([key, name]) => <figure><canvas data-key={key} role="img" aria-label={`${name}, painted in an orb`}></canvas><figcaption>{name}</figcaption></figure>)}
+  </main>
+</Base>
+
+<script>
+  import { reduceMotion } from '@shared/lib/reveal';
+  import { renderer } from '@features/portrait/render.client';
+  import { cities, everywhere, skyline } from '@features/portrait/skylines';
+
+  const brush = renderer();
+  const all = [...document.querySelectorAll<HTMLCanvasElement>('.sky canvas')].map((el) => {
+    const c = cities.find((c) => c.key === el.dataset.key);
+    return { el, scene: c ? skyline(c) : everywhere(), seed: c ? 3 + cities.indexOf(c) * 11 : 12.6 };
+  });
+  let turn = 0, t = 0, last = performance.now();
+  const frame = (now: number) => {
+    requestAnimationFrame(frame);
+    if (!reduceMotion.matches) t += Math.min(0.1, (now - last) / 1000);
+    last = now;
+    // two a frame is plenty: they move slowly
+    for (let i = 0; i < 2; i++) {
+      const { el, scene, seed } = all[turn++ % all.length];
+      const dpr = Math.min(2, devicePixelRatio), size = Math.round(el.clientWidth * dpr);
+      if (!size) continue;
+      brush!.paint(scene, size, 9, t, Math.max(1, dpr * 0.7), seed);
+      if (el.width !== size) el.width = el.height = size;
+      const g = el.getContext('2d')!;
+      g.clearRect(0, 0, size, size);
+      g.drawImage(brush!.canvas, 0, 0);
+    }
+  };
+  if (brush) requestAnimationFrame(frame);
+</script>
+
+<style>
+  .sky {
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 28px 36px;
+    justify-items: center;
+    padding: 32px;
+    box-sizing: border-box;
+    background: #161416;
+    color: #f2ede4;
+    font: 400 18px/1.3 var(--f-mono);
+    font-variation-settings: 'wdth' 87;
+  }
+  figure { margin: 0; width: 100%; max-width: 400px; text-align: center; }
+  figure:first-child { grid-column: 1 / -1; max-width: min(560px, 100%); }
+  canvas { display: block; width: 100%; aspect-ratio: 1; }
+  figcaption { margin-top: 12px; }
+  @media (max-width: 700px) {
+    .sky { grid-template-columns: 1fr; padding: 20px; }
+  }
+</style>

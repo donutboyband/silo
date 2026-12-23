@@ -18,3 +18,10 @@ export const tiles: Record<PillarKey, [number, number]> = {
   label: [1.35, 1.6],
 };
 export const gradId = (key: string) => `glow-${key.toLowerCase()}`;
+
+/** On the way in the blocks wait in the middle, in a row (two rows on a
+ * phone), to be picked; then they travel out to their places. */
+export const lineup = (net: { w: number; h: number }, i: number) =>
+  net.h > net.w
+    ? { x: net.w / 2 + (i % 2 ? 125 : -125), y: 400 + Math.floor(i / 2) * 230, k: 1 }
+    : { x: net.w / 2 + (i - 1.5) * 190, y: net.h * 0.42, k: 1 };

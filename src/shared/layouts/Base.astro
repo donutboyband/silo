@@ -1,6 +1,7 @@
 ---
 import '../styles/silo.css';
 import '../styles/look-glow.css';
+import '../styles/look-orbs.css';
 import { label } from '@shared/content/catalog';
 
 interface Props {
@@ -8,8 +9,8 @@ interface Props {
   description?: string;
   /** false on pages that don't set type in Martian Mono (the Decamp one-sheet) */
   preloadFont?: boolean;
-  /** a trial look (see styles/look-glow.css); none is the real one */
-  look?: 'glow';
+  /** a trial look (see styles/look-*.css); none is the real one */
+  look?: 'glow' | 'orbs';
 }
 
 const {

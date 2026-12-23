@@ -20,6 +20,12 @@ export const about = {
   ],
 };
 
+/** The small print, bottom left. Leave a url out until there is one; it shows unlinked. */
+export const credits: { text: string; by: string; url?: string }[] = [
+  { text: 'Art powered by', by: 'Portrait' },
+  { text: 'Royalty splits powered by', by: 'Willow', url: 'https://willow.fm' },
+];
+
 /** The scrolling strip under the Silo title. Change the text to post news. */
 export const banner = {
   text: 'Decamp Mag Issue 0.1 · Kalamazoo, MI · 2026 · Read the one-sheet',
@@ -44,11 +50,30 @@ export const social: { instagram: Account; twitter: Account } = {
   twitter: { name: label.name },
 };
 
+/** One line in a dropdown. Leave a url out until there is one; it shows unlinked. */
+export interface Entry {
+  name?: string;
+  /** Where it is: spelled out in lights, dimmed while it's coming soon. */
+  place?: string;
+  url?: string;
+  soon?: boolean;
+  /** For an issue: its number, in place of 1, 2, 3. */
+  issue?: string;
+  /** The project on the drawing this is (by name): clicking that opens to here. */
+  item?: string;
+}
+
 export interface Item {
   no: string;
   name: string;
   desc: string;
   url?: string;
+  /** What drops down when it's opened in the list (the orbs look). */
+  list?: Entry[];
+  /** Opens as rings of orbs round its own (the orbs look), from the inside out,
+   * three at most. The first holds its `list`; the others their own, or
+   * another project's (`of`, by name). Places not taken stay open. */
+  rings?: { name: string; of?: string; list?: Entry[] }[];
   /** Not out yet: rendered dim, not linked. */
   soon?: boolean;
   /** For Decamp issues: the year it happens, e.g. '2026'. */
@@ -57,8 +82,9 @@ export interface Item {
   at?: [number, number];
   /** For Sandbox's projects: the mark on its app icon (an SVG in public/), which stands in for its dot. */
   icon?: string;
-  /** Projects in other silos this one is tied to (by name): a mycelium
-   * thread runs between them, and clicking it goes to the other one. */
+  /** Projects this one is tied to (by name): a mycelium thread runs between
+   * them, and clicking it goes to the other one. (Between two projects in the
+   * same silo, only the orbs look draws it.) */
   links?: string[];
   /** For places: the place whose thread this one grows on from (by name). */
   via?: string;
@@ -81,7 +107,12 @@ export interface Pillar {
   /** Optional page for the pillar itself, linked from inside the open silo. */
   url?: string;
   urlLabel?: string;
+  /** It's getting its own website, which isn't up yet. (Platforms and Sandbox
+   * never will: only their projects have one.) */
+  siteSoon?: boolean;
   items: Item[];
+  /** What the orbs look lists on its page, if that isn't its items. */
+  rows?: Pick<Item, 'name' | 'url' | 'list'>[];
 }
 
 /** Decamp's own website (its own project, port 3004). It isn't online yet, so
@@ -93,19 +124,27 @@ export const pillars: Pillar[] = [
   {
     name: 'Silo Recording',
     key: 'recording',
-    desc: 'A remote residential recording studio outside of Chicago.',
+    siteSoon: true,
+    desc: 'A suite of studios that offers label and artist residency services.',
     items: [
       {
         no: '1',
-        name: 'The Studio',
-        desc: 'A recording studio.',
+        name: 'Studios',
+        desc: 'Recording studios.',
         url: `mailto:${label.contact}?subject=Studio`,
+        list: [
+          { name: 'Silo Studios', place: 'Woodstock' },
+          { name: 'Ivy Studios', place: 'Chicago', soon: true },
+        ],
       },
       {
         no: '2',
         name: 'The Label',
         desc: 'Records released by Silo.',
         url: `mailto:${label.contact}?subject=Label`,
+        // PLACEHOLDER releases
+        list: [{ name: 'J. Pastel' }, { name: 'Casey Bruce' }],
+        rings: [{ name: 'Signed' }, { name: 'Residency', of: 'Artist Residency' }, { name: 'Singles', list: [{ name: 'Karma' }] }],
       },
       {
         no: '3',
@@ -113,6 +152,8 @@ export const pillars: Pillar[] = [
         links: ['Willow'],
         desc: 'Our quarterly artist residency.',
         url: `mailto:${label.contact}?subject=Residency`,
+        // PLACEHOLDER artists
+        list: [{ name: 'Artist TBD' }, { name: 'Artist TBD' }, { name: 'Artist TBD' }],
       },
     ],
   },
@@ -121,6 +162,16 @@ export const pillars: Pillar[] = [
     key: 'decamp',
     url: decampSite,
     urlLabel: 'Visit the Decamp Mag website',
+    rows: [
+      {
+        name: 'Locations',
+        list: [
+          { issue: '0.1', place: 'Kalamazoo, Michigan', item: 'Kalamazoo, MI', url: decampSite },
+          { issue: '1', place: 'Asheville, North Carolina', item: 'Asheville, NC', soon: true },
+          { issue: '2', place: 'Catskill, New York', item: 'Catskill, NY', soon: true },
+        ],
+      },
+    ],
     desc: 'Decamp is a traveling music collective. Twice a year, a small group of musicians, an engineer, a producer, and a creative director packs up and goes to a place chosen for its culture, its music history, its energy. We rent a house, set up a mobile studio, and spend a week writing and recording a four-song EP.\n\nEach issue features the music-making process from start to finish alongside an in-depth look at the music culture of the city: the people, the places, and the history that define it. The result is two things released together: a limited-run vinyl record and a print zine.',
     items: [
       {
@@ -169,6 +220,7 @@ export const pillars: Pillar[] = [
       {
         no: '2',
         name: 'Song Seed',
+        links: ['Willow'],
         desc: 'A weekly deep dive into a selected record.',
         url: 'https://drop.willow.fm',
       },
