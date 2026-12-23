@@ -9,6 +9,7 @@ import { TopBar } from '@features/top-bar';
 import { Masthead } from '@features/masthead';
 import { Mycelium, FocusPanel } from '@features/mycelium';
 import { SiloDetail } from '@features/silo-detail';
+import { Eggs } from '@features/eggs';
 import { AboutPanel } from '@features/about';
 
 interface Props {
@@ -36,6 +37,7 @@ const silo = pillars.find((p) => p.key === focus);
         ))
       }
     </Mycelium>
+    {look === 'orbs' && <Eggs />}
   </main>
 
   <AboutPanel />

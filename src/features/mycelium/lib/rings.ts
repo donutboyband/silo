@@ -1,13 +1,14 @@
-// The rings that open round a project with `rings` in content/catalog.ts (The
-// Label): each has so many places, evenly round it. Signings take some, the
+// The rings that open round a project with `rings` in content/catalog.ts
+// (Music): each has so many places, evenly round it. Signings take some, the
 // rest stay open. Shared by the drawing (lib/grow.ts, MyceliumNet.astro) and
 // the browser (rings.client.ts, threads.client.ts). Sizes are shares of the
 // radius of the orb in the middle.
 
-/** how far out, how many places, how fast it drifts (radians a second), where it starts */
+/** how far out, how many places, how fast it drifts (radians a
+ * second; all alike, so nobody drifts over somebody else's name), where it starts */
 export const RINGS = [
-  { far: 1.84, places: 24, drift: 0.01, from: 1.25 },
-  { far: 2.73, places: 36, drift: -0.007, from: 0.5 },
+  { far: 1.84, places: 24, drift: 0.008, from: 1.25 },
+  { far: 2.73, places: 36, drift: 0.008, from: -0.22 },
   { far: 3.62, places: 48, drift: 0.008, from: -0.55 },
 ] as const;
 /** the radius of a signing's orb, and of an open place */

@@ -22,8 +22,8 @@ const hung = (s: number) => ({
     s,
     spots: [
       { x: -196, y: 178, drop: SUB }, // Studios
-      { x: 0, y: 268, drop: SUB }, // The Label
-      { x: 196, y: 178, drop: SUB }, // Artist Residency
+      { x: 0, y: 268, drop: SUB }, // Music
+      { x: 196, y: 178, drop: SUB }, // The Label
     ],
   },
   creators: {
@@ -38,8 +38,10 @@ const hung = (s: number) => ({
     orbs: true,
     s,
     spots: [
-      { x: -170, y: 206, drop: SUB }, // Linernotes
-      { x: 170, y: 206, drop: SUB }, // Maison
+      { x: -236, y: 112, drop: SUB }, // Linernotes
+      { x: 236, y: 112, drop: SUB }, // Maison
+      { x: -92, y: 262, drop: SUB }, // Portrait
+      { x: 92, y: 262, drop: SUB }, // Quarter Millie Martini
     ],
   },
 });

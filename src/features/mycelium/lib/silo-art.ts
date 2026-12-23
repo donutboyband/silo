@@ -1,5 +1,5 @@
-// Silo Recording's three silos, seen from straight above: one circle per
-// part (Studios, The Label, Artist Residency), each a different size, drawn
+// Decamp Records's three silos, seen from straight above: one circle per
+// part (Studios, Music, The Label), each a different size, drawn
 // at build time as wobbly hand-drawn lines. Each has rings and radial seams
 // like a grain bin's roof, and a cap in the middle, so they rhyme with the
 // record in the middle of the drawing. The seams turn slowly, each silo at
@@ -15,8 +15,8 @@ const CY = 150; // the silos' centres sit this far below the node
 // than run into each other on the narrow (phone) drawing
 const silos = [
   { x: -225, y: CY, r: 62, seams: 8, turn: 90 }, // Studios
-  { x: 0, y: CY + 52, r: 80, seams: 12, turn: -140 }, // The Label
-  { x: 225, y: CY, r: 48, seams: 6, turn: 70 }, // Artist Residency
+  { x: 0, y: CY + 52, r: 80, seams: 12, turn: -140 }, // Music
+  { x: 225, y: CY, r: 48, seams: 6, turn: 70 }, // The Label
 ];
 
 /** Where each project's dot goes: the middle of its silo, on the cap, with

@@ -4,6 +4,7 @@
 // A silo's page has a huge one at its edge, and the player a little one.
 // Without WebGL the plain gradient circles stay.
 import { reduceMotion as reduce } from '@shared/lib/reveal';
+import { onFind } from '@shared/lib/eggs';
 import { orbs } from './lib/orbs';
 import { MOST, petalsIn } from './lib/petals';
 import { glass } from './glass.client';
@@ -11,6 +12,8 @@ import { ink } from './ink.client';
 import { LEFT, pictureIn, skylines } from './skylines.client';
 import { daylight, skyAt } from './sky';
 import { rings } from './rings.client';
+import { dots } from '@shared/lib/dotmatrix';
+import { type Kid, smalls } from './smalls.client';
 import { sunMap } from './sunmap.client';
 import { threads } from './threads.client';
 
@@ -290,8 +293,8 @@ function painter() {
         const path = b.holds ?? b.key;
         petalsIn(path).forEach((p, j) => {
           let at = p.at;
-          // whose is it: the project's, or on a project's own orb the thing itself
-          const whose = path.includes('/') ? p.id : p.id.split('#')[0];
+          // whose is it: the project's, or on a project's own orb the thing itself (one level down, whichever)
+          const whose = p.id.split('#').slice(0, path.includes('/') ? path.split('#').length + 1 : 1).join('#');
           const gone = whose !== path ? b.parted?.get(whose) : undefined;
           if (gone) {
             const [x, y, k] = [gone.x / b.r, -gone.y / b.r, gone.r / b.r];
@@ -411,6 +414,9 @@ function clockwork(root: HTMLElement) {
   box.append(says, slide, now, run);
   root.append(box);
   const light = daylight(new Date());
+  // Easter egg: click the moon in the banner and it's night for a while
+  let night = 0, dusk = 0;
+  onFind((id) => id === 'moon' && (night = 7));
   return (dt: number) => {
     if (mode === 'now') {
       // ease back to the real hour
@@ -426,7 +432,11 @@ function clockwork(root: HTMLElement) {
     if (says.textContent !== text) says.textContent = text;
     now.setAttribute('aria-pressed', String(mode === 'now'));
     run.setAttribute('aria-pressed', String(mode === 'run'));
-    return { ...skyAt(h % 24, light), hour: h % 24 };
+    night = Math.max(0, night - dt);
+    dusk += ((night ? 1 : 0) - dusk) * Math.min(1, dt * 2.2);
+    const at = h % 24;
+    const seen = dusk < 0.002 ? at : at + ((at < 12 ? 0.5 : 23.5) - at) * dusk;
+    return { ...skyAt(seen, light), hour: seen };
   };
 }
 
@@ -497,6 +507,9 @@ export function initOrbs(root: HTMLElement) {
   const lines = threads(root);
   const pane = glass();
   const ringed = rings(root);
+  const small = smalls(root);
+  const lights = new Map<string, Path2D>(); // the campaigns' names
+  const pics = new Map<string, { el: HTMLCanvasElement; wait: number }>(); // and their banners
   const spare = document.createElement('canvas'); // four plain orbs, to copy
   const sg = spare.getContext('2d')!;
   const felt = new Map(marks.map((m) => [m, touched(m.grip)]));
@@ -524,6 +537,9 @@ export function initOrbs(root: HTMLElement) {
 
   let apart = root.classList.contains('intro') ? 0 : 1; // 0 fused, 1 broken apart
   let clock = 0;
+  // an Easter egg found: they all jump, one after another
+  let jump = 9;
+  onFind(() => (jump = 0));
   // the orb pointed at (or tabbed to) on the way in: it swells and lights up
   let hot = '';
   const lift: number[] = [], dim: number[] = [];
@@ -550,8 +566,12 @@ export function initOrbs(root: HTMLElement) {
     brush.tick(clock);
     const dpr = Math.min(2, devicePixelRatio);
 
+    jump += dt;
+    let nth = 0;
     state.forEach((s, key) => {
-      const to = playing?.key === key ? playing.level() : 0;
+      const since = jump - 0.13 * nth++;
+      const kick = since > 0 && since < 1.6 ? Math.abs(Math.sin(since * 5.9)) * (1 - since / 1.6) * 1.3 : 0;
+      const to = Math.max(kick, playing?.key === key ? playing.level() : 0);
       s.loud = still ? 0 : s.loud + (to - s.loud) * Math.min(1, dt * (to > s.loud ? 14 : 3.5));
       if (!still) s.flow += dt * (0.11 + s.loud * 0.9);
     });
@@ -623,24 +643,10 @@ export function initOrbs(root: HTMLElement) {
       u.fillStyle = g;
       u.fillRect(x - R, y + r * 0.35 - R, R * 2, R * 2);
     };
+    const kids = small(still ? 0 : dt, lines);
     const parted = new Map([...lines.parted].map(([k, o]) => [k, { x: o.x * dpr, y: o.y * dpr, r: o.r * dpr }]));
-    // what branches off Silo Recording's: first, so they come out from behind
-    lines.buds.forEach((b, i) => {
-      if (b.el.dataset.place) return; // (on a ring)
-      const key = b.el.dataset.orb!;
-      const s = state.get(key)!;
-      const r = b.r * dpr * Math.min(1, 0.3 + b.grown * 0.7) * (1 + s.loud * 0.09);
-      const x = b.x * dpr, y = (b.y - box.top + lead) * dpr;
-      glow(key, b.x, b.y, r / dpr, s.loud, b.grown * 0.7);
-      const size = Math.ceil(r * 2) + 4;
-      const left = Math.floor(x - size / 2), top = Math.floor(y - size / 2);
-      brush.paint([{ key, holds: b.el.dataset.bud, x: x - left, y: y - top, r, flow: s.flow + 1.7 * (i + 1), loud: s.loud }], size, size, dpr * 0.8, 1, 0.6, [0, 0], [left, top + drop]);
-      map.g.globalAlpha = Math.min(1, b.grown * 4);
-      map.g.drawImage(brush.canvas, 0, 0, size, size, left, top, size, size);
-    });
-    // The Label's rings
-    ringed(map.g, still ? 0 : dt, lines.time(), mouse, lead - box.top, dpr, lines, {
-      plain(size) {
+    const tools = {
+      plain(size: number) {
         fit(spare, size * 4, size);
         const s = state.get('recording')!;
         const four = [0, 1, 2, 3].map((i): Ball => ({ key: 'recording', holds: '', x: size * (i + 0.5), y: size / 2, r: size / 2 - 2, flow: s.flow + i * 2.3, loud: s.loud }));
@@ -649,16 +655,82 @@ export function initOrbs(root: HTMLElement) {
         sg.drawImage(brush.canvas, 0, 0, size * 4, size, 0, 0, size * 4, size);
         return spare;
       },
-      orb(holds, px, py, pr, alpha, shift, loud) {
-        const s = state.get('recording')!;
-        glow('recording', px, py, pr, s.loud + loud, alpha * 0.6);
+      orb(holds: string, px: number, py: number, pr: number, alpha: number, shift: number, loud: number, key = 'recording') {
+        const s = state.get(key)!;
+        glow(key, px, py, pr, s.loud + loud, alpha * 0.6);
         const r = pr * dpr * (1 + s.loud * 0.09), x = px * dpr, y = (py - box.top + lead) * dpr;
         const size = Math.ceil(r * 2) + 4, left = Math.floor(x - size / 2), top = Math.floor(y - size / 2);
-        brush.paint([{ key: 'recording', holds, x: x - left, y: y - top, r, flow: s.flow + shift, loud: s.loud + loud }], size, size, dpr * 0.8, 1, 0.6, [0, 0], [left, top + drop]);
+        brush.paint([{ key, holds, x: x - left, y: y - top, r, flow: s.flow + shift, loud: s.loud + loud }], size, size, dpr * 0.8, 1, 0.6, [0, 0], [left, top + drop]);
         map.g.globalAlpha = alpha;
         map.g.drawImage(brush.canvas, 0, 0, size, size, left, top, size, size);
       },
+      // PLACEHOLDER: a look inside a giant orb, for a sneak peek of the campaign.
+      // (A real picture or film: draw it here instead.)
+      banner(k: Kid) {
+        const w = Math.round(k.wide * dpr), full = Math.round(k.full * dpr), h = Math.round(k.tall * dpr);
+        if (w < 2) return;
+        const x = Math.round(k.x * dpr), y = Math.round((k.y - k.tall / 2 - box.top + lead) * dpr);
+        // (the ones behind are painted every fourth frame, in turn: it's slow work)
+        let pic = pics.get(k.holds);
+        if (!pic) pics.set(k.holds, (pic = { el: document.createElement('canvas'), wait: pics.size % 4 }));
+        const fresh = pic.el.width !== full || pic.el.height !== h;
+        if (fresh || k.front > 0.5 || --pic.wait < 0) {
+          if (!fresh) pic.wait = 3;
+          fit(pic.el, full, h);
+          const s = state.get(k.key)!;
+          brush.paint([{ key: k.key, holds: `${k.holds}/art`, x: full / 2, y: h / 2, r: full * 0.62, flow: s.flow + k.shift + 3, loud: 0.12 * k.on }], full, h, dpr * 0.8);
+          const pg = pic.el.getContext('2d')!;
+          pg.clearRect(0, 0, full, h);
+          pg.drawImage(brush.canvas, 0, 0, full, h, 0, 0, full, h);
+        }
+        const g = map.g;
+        g.save();
+        g.beginPath();
+        g.rect(x, y, w, h);
+        g.clip();
+        g.globalAlpha = k.alpha;
+        g.drawImage(pic.el, x, y);
+        // its name in lights, on a bit of shade
+        const dot = (1.9 + 0.8 * k.front) * dpr;
+        const left = x + k.r * dpr + 14 * dpr, foot = y + h - 13 * dpr;
+        const shade = g.createLinearGradient(0, y + h, 0, y + h - Math.min(h, 62 * dpr));
+        shade.addColorStop(0, 'rgb(12 12 20 / 0.72)');
+        shade.addColorStop(1, 'rgb(12 12 20 / 0)');
+        g.fillStyle = shade;
+        g.fillRect(x, y, w, h);
+        g.translate(left, foot - 7 * dot);
+        g.scale(dot, dot);
+        g.lineCap = 'round';
+        g.lineWidth = 0.95;
+        g.strokeStyle = '#fff6e6';
+        if (!lights.has(k.name)) lights.set(k.name, new Path2D(dots(k.name).d));
+        g.stroke(lights.get(k.name)!);
+        g.restore();
+      },
+    };
+    // Campaigns' own, and then what they came out of
+    kids.forEach((k) => {
+      tools.banner(k);
+      tools.orb(k.holds, k.x, k.y, k.r, k.alpha, k.shift, 0.14 * k.on, k.key);
     });
+    // what branches off Decamp Records's: first, so they come out from behind
+    lines.buds.forEach((b, i) => {
+      if (b.el.dataset.place) return; // (on a ring)
+      const key = b.el.dataset.orb!;
+      const s = state.get(key)!;
+      const { alpha, on } = small.look(b.el.dataset.bud!);
+      if (alpha < 0.01) return;
+      const r = b.r * dpr * Math.min(1, 0.3 + b.grown * 0.7) * (1 + s.loud * 0.09 + 0.07 * on);
+      const x = b.x * dpr, y = (b.y - box.top + lead) * dpr;
+      glow(key, b.x, b.y, r / dpr, s.loud + 0.2 * on, b.grown * 0.7 * alpha);
+      const size = Math.ceil(r * 2) + 4;
+      const left = Math.floor(x - size / 2), top = Math.floor(y - size / 2);
+      brush.paint([{ key, holds: b.el.dataset.bud, parted, x: x - left, y: y - top, r, flow: s.flow + 1.7 * (i + 1), loud: s.loud + 0.14 * on }], size, size, dpr * 0.8, 1, 0.6, [0, 0], [left, top + drop]);
+      map.g.globalAlpha = Math.min(1, b.grown * 4) * alpha;
+      map.g.drawImage(brush.canvas, 0, 0, size, size, left, top, size, size);
+    });
+    // Music's rings
+    ringed(map.g, still ? 0 : dt, lines.time(), mouse, lead - box.top, dpr, lines, tools);
     // in the middle of the four: what's left where they came apart, all their
     // colours still running together. It leans towards whichever's playing.
     lean.forEach((v, k) => lean.set(k, v + ((playing?.key === k ? 1 : 0) - v) * Math.min(1, dt * 5)));

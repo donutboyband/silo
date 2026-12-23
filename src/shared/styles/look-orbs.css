@@ -55,7 +55,7 @@ html[data-look='orbs'] [data-ink] {
   --mid: color-mix(in srgb, var(--fg) var(--firm), color-mix(in srgb, #c6c6c4 var(--ink), #4a474a));
   --dim: color-mix(in srgb, var(--fg) var(--firm), color-mix(in srgb, #b8babd var(--ink), #4b484a));
   --rule: color-mix(in srgb, #ffffff38 var(--ink), #1b1a1c38);
-  --led: var(--fg);
+  --lit: var(--fg);
   /* (the banner's orange, darker or lighter where the sky gets near it) */
   --slash: color-mix(in srgb, color-mix(in srgb, #ffc9a8 var(--ink), #8a1f00) var(--firm), #ff5b26);
 }
@@ -203,14 +203,63 @@ html[data-look='orbs'] body .myc .tall .node-label {
 html[data-look='orbs'] body .myc .tall .tip-label {
   font-size: 14px;
 }
-/* the projects' names: plain, dead centre under each orb */
-html[data-look='orbs'] body .myc .tip-label.name-under {
+/* the projects' names: a quiet caption, close under each orb */
+html[data-look='orbs'] body .myc :is(.tip-label.name-under, .small-name) {
   fill: var(--fg);
-  font-size: 13px;
-  letter-spacing: 0.03em;
+  font-size: 10.5px;
+  letter-spacing: 0;
+  text-transform: none;
+  transition: transform 1.1s cubic-bezier(0.3, 0, 0.2, 1), opacity 1.1s;
 }
 html[data-look='orbs'] body .myc .tall .tip-label.name-under {
-  font-size: 18px;
+  font-size: 16px;
+}
+/* (its orb swells) */
+html[data-look='orbs'] body .myc .tip.picked .name-under {
+  transform: translateY(4px);
+}
+/* the small ones' (smalls.client.ts sizes and moves them) */
+html[data-look='orbs'] body .myc .small-name {
+  pointer-events: none;
+  transition: none;
+}
+html[data-look='orbs'] body .myc .small {
+  visibility: hidden;
+  outline: none;
+}
+html[data-look='orbs'] body .myc .small.on {
+  visibility: visible;
+}
+html[data-look='orbs'] body .myc .small-hit {
+  fill: transparent;
+}
+html[data-look='orbs'] body .silo-detail button.drop-item {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+html[data-look='orbs'] body .silo-detail li:is(.now, :hover) > button.drop-item {
+  color: var(--hot);
+}
+html[data-look='orbs'] body .myc .small.kid .small-hit {
+  touch-action: none; /* (a swipe turns the stack) */
+}
+html[data-look='orbs'] body .myc .small:is(.opens, .kid) {
+  cursor: pointer;
+}
+html[data-look='orbs'] body .myc .small:is(.opens, .kid):focus-visible .small-hit {
+  stroke: var(--fg);
+}
+/* one of them open: everything else steps out of the way */
+html[data-look='orbs'] body .myc .colony.leant.deep.deep.deep :is(.tip > *, .node .node-body, .node .node-label) {
+  opacity: 0;
+  transition-duration: 0.6s;
+}
+html[data-look='orbs'] body .myc .colony.deep :is(.tip, .node) {
+  pointer-events: none;
 }
 /* the orbs are painted over these circles (orbs.client.ts); without WebGL the
    circles show */
@@ -533,7 +582,7 @@ html[data-look='orbs'] body .silo-detail .drops :is(.item:hover, .item:focus-vis
 html[data-look='orbs'] body .silo-detail .drops :is(.item:hover, .item:focus-visible, details[open] > .item) .drop-arr {
   opacity: 1;
 }
-html[data-look='orbs'] body .silo-detail .drops details[open] .drop-arr {
+html[data-look='orbs'] body .silo-detail .drops details[open] > .item .drop-arr {
   rotate: 180deg;
 }
 html[data-look='orbs'] body .silo-detail .drop-out {
@@ -552,6 +601,32 @@ html[data-look='orbs'] body .silo-detail .drops :is(.item, .drop-out, .drop-item
   outline: 1px solid var(--fg);
   outline-offset: 2px;
 }
+/* a project that's just a link: the same row, with its line underneath */
+html[data-look='orbs'] body .silo-detail .drops > li > .item {
+  flex-wrap: wrap;
+}
+html[data-look='orbs'] body .silo-detail .drops > li > .item .item-name {
+  /* (a long one wraps beside its slashes, not under them) */
+  flex: 1 1 0;
+}
+html[data-look='orbs'] body .silo-detail .drops .item.soon {
+  opacity: 1;
+  cursor: default;
+}
+html[data-look='orbs'] body .silo-detail .drops .item.soon:hover {
+  color: var(--dim);
+}
+html[data-look='orbs'] body .silo-detail .drops .item-desc {
+  flex: 0 0 100%;
+  box-sizing: border-box;
+  padding: calc(4px * var(--f)) 0 calc(12px * var(--f)) var(--gutter);
+  font-size: calc(14px * var(--f));
+  font-weight: 400;
+  color: var(--mid);
+}
+html[data-look='orbs'] body .silo-detail .drops .item:is(:hover, :focus-visible) .drop-out {
+  color: var(--hot);
+}
 html[data-look='orbs'] body .silo-detail .drops {
   interpolate-size: allow-keywords;
 }
@@ -569,6 +644,23 @@ html[data-look='orbs'] body .silo-detail .drop-list {
   margin: 0;
   padding: calc(4px * var(--f)) 0 calc(16px * var(--f)) var(--gutter);
   list-style: none;
+}
+/* a list in a list (Music: one for each ring) */
+html[data-look='orbs'] body .silo-detail .drops .item.sub {
+  padding: calc(3px * var(--f)) 0;
+}
+html[data-look='orbs'] body .silo-detail .drops .item.sub .item-name {
+  font-size: calc(var(--size) * 0.76);
+}
+/* (one among plain lines: the same size as they are) */
+html[data-look='orbs'] body .silo-detail .drops .item.sub:has(.drop-no) {
+  align-items: center;
+}
+html[data-look='orbs'] body .silo-detail .drops .item.sub .drop-no + .item-name {
+  font-size: calc(var(--size) * 0.68);
+}
+html[data-look='orbs'] body .silo-detail .drop-list .drop-list {
+  padding: calc(2px * var(--f)) 0 calc(10px * var(--f)) calc(var(--gutter) * 0.5);
 }
 html[data-look='orbs'] body .silo-detail .drop-item {
   display: flex;
@@ -881,16 +973,6 @@ html[data-look='orbs'] body {
 html[data-look='orbs'] body .myc :is(.node-label, .tip-label) {
   stroke: none;
 }
-/* (drawn through a <use>, where only the path itself can be matched) */
-html[data-look='orbs'] {
-  --led: var(--fg);
-}
-#ticker-msg path[stroke='#f4f1ea'] {
-  stroke: var(--led, #f4f1ea);
-}
-#ticker-msg path[stroke='#ff5b26'] {
-  stroke: var(--slash, #ff5b26);
-}
 html[data-look='orbs'] body .top {
   background: none;
 }
@@ -960,7 +1042,7 @@ html[data-look='orbs'] body .myc .credits a:is(:hover, :focus-visible) {
 html[data-look='orbs'] body .myc .day-pick {
   position: fixed;
   right: 14px;
-  bottom: 12px;
+  bottom: 50px;
   z-index: 21;
   display: flex;
   align-items: center;
@@ -973,6 +1055,9 @@ html[data-look='orbs'] body .myc .day-pick {
 }
 html[data-look='orbs'] body .myc.intro .day-pick {
   display: none;
+}
+html[data-look='orbs']:has(.eggs.open, .eggs-new.on) body .myc .day-pick {
+  visibility: hidden;
 }
 html[data-look='orbs'] body .myc .day-pick span {
   min-width: 8ch;
@@ -993,7 +1078,7 @@ html[data-look='orbs'] body .myc .day-pick button:is(:hover, :focus-visible, [ar
 }
 @media (max-width: 1100px) {
   html[data-look='orbs'] body .myc .day-pick {
-    bottom: 68px;
+    bottom: 102px;
   }
 }
 @media (max-width: 640px) {
@@ -1031,14 +1116,14 @@ html[data-look='orbs'] body .myc .bridge-hit {
   pointer-events: none;
 }
 
-/* The Label's rings (rings.client.ts): its orb takes the middle, the rest of
+/* Music's rings (rings.client.ts): its orb takes the middle, the rest of
    the silo steps out of the way */
 html[data-look='orbs'] body .myc .colony.leant.ringed.ringed.ringed :is(.tip:not(.picked) > *, .node .node-body, .node .node-label) {
   opacity: 0;
   transition-duration: 0.6s;
 }
 html[data-look='orbs'] body .myc .colony.ringed .picked .tip-label.name-under {
-  font-size: 10px;
+  font-size: 9px;
 }
 html[data-look='orbs'] body .myc .tall .colony.ringed .picked .tip-label.name-under {
   font-size: 14px;
@@ -1055,14 +1140,6 @@ html[data-look='orbs'] body .myc .rings.on {
   visibility: visible;
   opacity: 1;
   transition: opacity 0.7s 1.1s, visibility 0s;
-}
-html[data-look='orbs'] body .myc .ring-name {
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  pointer-events: none;
-}
-html[data-look='orbs'] body .myc .tall .ring-name {
-  font-size: 14px;
 }
 html[data-look='orbs'] body .myc .ring-hit {
   fill: transparent;

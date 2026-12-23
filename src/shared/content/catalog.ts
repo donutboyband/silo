@@ -1,3 +1,4 @@
+import type { EggId } from '../lib/eggs';
 export const label = {
   /** The main name: the big title, page titles, About. */
   name: 'Decamp',
@@ -26,12 +27,6 @@ export const credits: { text: string; by: string; url?: string }[] = [
   { text: 'Royalty splits powered by', by: 'Willow', url: 'https://willow.fm' },
 ];
 
-/** The scrolling strip under the Silo title. Change the text to post news. */
-export const banner = {
-  text: 'Decamp Mag Issue 0.1 · Kalamazoo, MI · 2026 · Read the one-sheet',
-  url: '/decamp/one-sheet/',
-};
-
 /** The four silos. Each key has a [data-pillar] colour in src/styles/silo.css
  * and a mark at public/silo/marks/<key>.svg. */
 export type PillarKey = 'recording' | 'decamp' | 'creators' | 'label';
@@ -59,6 +54,8 @@ export interface Entry {
   soon?: boolean;
   /** For an issue: its number, in place of 1, 2, 3. */
   issue?: string;
+  /** What it opens into in turn: its own orbs, round it, and a dropdown in the dropdown. */
+  list?: Entry[];
   /** The project on the drawing this is (by name): clicking that opens to here. */
   item?: string;
 }
@@ -71,9 +68,9 @@ export interface Item {
   /** What drops down when it's opened in the list (the orbs look). */
   list?: Entry[];
   /** Opens as rings of orbs round its own (the orbs look), from the inside out,
-   * three at most. The first holds its `list`; the others their own, or
-   * another project's (`of`, by name). Places not taken stay open. */
-  rings?: { name: string; of?: string; list?: Entry[] }[];
+   * three at most, and folds down again to a list for each. The first holds its
+   * `list`; the others their own. Places not taken stay open. */
+  rings?: { name: string; list?: Entry[] }[];
   /** Not out yet: rendered dim, not linked. */
   soon?: boolean;
   /** For Decamp issues: the year it happens, e.g. '2026'. */
@@ -112,7 +109,7 @@ export interface Pillar {
   siteSoon?: boolean;
   items: Item[];
   /** What the orbs look lists on its page, if that isn't its items. */
-  rows?: Pick<Item, 'name' | 'url' | 'list'>[];
+  rows?: Pick<Item, 'name' | 'url' | 'list' | 'rings'>[];
 }
 
 /** Decamp's own website (its own project, port 3004). It isn't online yet, so
@@ -122,7 +119,7 @@ const decampSite: string | undefined = import.meta.env.DEV ? 'http://localhost:3
 
 export const pillars: Pillar[] = [
   {
-    name: 'Silo Recording',
+    name: 'Decamp Records',
     key: 'recording',
     siteSoon: true,
     desc: 'A suite of studios that offers label and artist residency services.',
@@ -139,21 +136,31 @@ export const pillars: Pillar[] = [
       },
       {
         no: '2',
-        name: 'The Label',
+        name: 'Music',
         desc: 'Records released by Silo.',
-        url: `mailto:${label.contact}?subject=Label`,
+        url: `mailto:${label.contact}?subject=Music`,
         // PLACEHOLDER releases
         list: [{ name: 'J. Pastel' }, { name: 'Casey Bruce' }],
-        rings: [{ name: 'Signed' }, { name: 'Residency', of: 'Artist Residency' }, { name: 'Singles', list: [{ name: 'Karma' }] }],
+        rings: [
+          { name: 'Signed' },
+          { name: 'Residency', list: [{ name: 'Artist TBD' }, { name: 'Artist TBD' }, { name: 'Artist TBD' }] },
+          { name: 'Singles', list: [{ name: 'Karma' }] },
+        ],
       },
       {
         no: '3',
-        name: 'Artist Residency',
+        name: 'The Label',
         links: ['Willow'],
-        desc: 'Our quarterly artist residency.',
-        url: `mailto:${label.contact}?subject=Residency`,
-        // PLACEHOLDER artists
-        list: [{ name: 'Artist TBD' }, { name: 'Artist TBD' }, { name: 'Artist TBD' }],
+        desc: 'Our record label.',
+        url: `mailto:${label.contact}?subject=Label`,
+        // Campaigns: unorthodox marketing campaigns for the artists and songs we
+        // sign. PLACEHOLDER: the other two are still to be decided
+        list: [
+          // PLACEHOLDER campaigns: each will open to show what we did
+          { name: 'Campaigns', list: [{ name: 'Campaign 1' }, { name: 'Campaign 2' }, { name: 'Campaign 3' }, { name: 'Campaign 4' }, { name: 'Campaign 5' }] },
+          { name: 'TBD' },
+          { name: 'TBD' },
+        ],
       },
     ],
   },
@@ -229,7 +236,7 @@ export const pillars: Pillar[] = [
   {
     name: 'Sandbox',
     key: 'label',
-    desc: 'Music toys for fun and experimentation.',
+    desc: 'Music toys and other miscellaneous ideas.',
     items: [
       {
         no: '1',
@@ -246,8 +253,55 @@ export const pillars: Pillar[] = [
         desc: 'A filter house toy.',
         url: 'https://playmaison.app',
       },
+      {
+        no: '3',
+        name: 'Portrait',
+        soon: true,
+        desc: 'Generative art that grows with your list.',
+      },
+      {
+        no: '4',
+        name: 'Quarter Millie Martini',
+        soon: true,
+        desc: 'Counting to 250,000 martinis.',
+      },
     ],
   },
+];
+
+/** The scrolling strip under the title, in order. Add anything: a line of text,
+ * with a url if it goes somewhere. The `live` ones fill themselves in, and are
+ * left out when there's nothing to say (features/masthead/ticker.client.ts, src/live). */
+export type BannerItem = { text: string; url?: string } | { live: 'games' | 'stocks' | 'kalamazoo' | 'moon' | 'summer' };
+const project = (name: string): BannerItem => {
+  const it = pillars.flatMap((p) => p.items).find((it) => it.name === name)!;
+  return { text: `${it.name} · ${it.desc.replace(/\.$/, '')}`, url: it.url };
+};
+export const banner: BannerItem[] = [
+  { text: 'Decamp Mag Issue 0.1 · Kalamazoo, MI · 2026 · Read the one-sheet', url: '/decamp/one-sheet/' },
+  { text: 'Silo Studios · Woodstock' },
+  { live: 'games' },
+  project('Willow'),
+  { live: 'stocks' },
+  { text: 'Decamp Mag Issue 1 · Asheville, NC · Coming soon' },
+  { live: 'kalamazoo' },
+  project('Maison'),
+  { live: 'moon' },
+  project('Song Seed'),
+  { text: 'Ivy Studios · Chicago · Coming soon' },
+  { live: 'summer' },
+  project('Linernotes'),
+  { text: 'Decamp Mag Issue 2 · Catskill, NY · Coming soon' },
+];
+
+/** The Easter eggs, in the order the checklist has them. The names are hidden
+ * until they're found. What sets each one off is in the code (shared/lib/eggs.ts). */
+export const eggs: { id: EggId; name: string }[] = [
+  { id: 'moon', name: 'Full moon' }, // click the moon in the banner
+  { id: 'owl', name: 'Night owl' }, // be here between midnight and 4
+  { id: 'rotation', name: 'Full rotation' }, // play all four silos
+  { id: 'roll-call', name: 'Roll call' }, // point at everyone on Music's rings
+  { id: 'decamp', name: 'Say my name' }, // type decamp
 ];
 
 /** The Decamp one-sheet (/decamp/one-sheet/): what inspired it, and its own Substack. */

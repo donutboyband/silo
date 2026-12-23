@@ -62,7 +62,7 @@ export interface Node {
   /** where the node's name sits, relative to its centre */
   labelDy: number;
   /** a drawing behind the colony, shown while it's open: Decamp's US map
-   * (placed by its top-left corner) or Silo Recording's silo (by the node) */
+   * (placed by its top-left corner) or Decamp Records's silo (by the node) */
   backdrop?: { id: string; x: number; y: number; s: number };
   lines: Line[];
   tips: Tip[];
@@ -591,9 +591,9 @@ export function grow(
       const step = Math.min(44, 150 / list.length);
       tip.buds = list.map((_, i) => {
         const deg = lean
-          ? (lean < 0 ? 200 : -20) + (i - (list.length - 1) / 2) * step
+          ? (lean < 0 ? 200 : -20) + (i - (list.length - 1) / 2) * step * lean
           : i % 2 ? 34 - ((i - 1) / 2) * step : 146 + (i / 2) * step;
-        const far = tip.r! * 1.95;
+        const far = tip.r! * (layout.h > layout.w ? 2.6 : 2.15); // (room for its name)
         const q = polar({ x: 0, y: 0 }, deg * DEG, far);
         const own = { name, node: p.key };
         if (rings) {

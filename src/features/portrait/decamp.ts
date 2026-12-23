@@ -15,7 +15,7 @@ export interface Subject {
 export const subjects: Subject[] = [
   {
     key: 'recording',
-    name: 'Silo Recording',
+    name: 'Decamp Records',
     kinds: ['Studio opened', 'Artist signed', 'Record released', 'Residency finished'],
     palette: {
       night: ['#110a0a', '#1f4c8c', '#8a1c10'],

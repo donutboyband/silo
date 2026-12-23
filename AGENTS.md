@@ -1,7 +1,8 @@
 # silo
 
 Static Astro site for silorecording.com, served by Cloudflare Workers as an
-assets-only Worker (no server code). Build output in `dist/` is uploaded as-is.
+Worker with one small endpoint: `/live.json` (`src/live/`), the scores, stocks and
+weather in the banner. Build output in `dist/` is uploaded as-is.
 
 ## Setup
 
@@ -49,6 +50,7 @@ drawing's `FocusPanel`). Aliases: `@views/*`, `@features/*`, `@shared/*`.
   - `styles/silo.css` – global styles and tokens (`--accent`, pillar colours)
   - `lib/` – `links.ts` (markup helpers), `reveal.ts` (motion and keyboard helpers)
   - `ui/` – `SocialIcon`, `signup/` (the email row and its handler)
+- `src/live/` – `/live.json`: `live.ts` fetches it, `worker.ts` serves it on Cloudflare, `astro.config.mjs` in development
 - `public/` – copied verbatim into `dist/`: `_headers` (security and cache headers), `favicon.svg`, `fonts/`, `silo/` (marks and grain)
 - `astro.config.mjs` – Astro config, including the Content-Security-Policy
 - `wrangler.jsonc` – Worker config: custom domains, no workers.dev or preview URLs

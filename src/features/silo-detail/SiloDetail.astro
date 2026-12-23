@@ -2,7 +2,7 @@
 // One silo's page, shown beside its colony on the homepage drawing: its name,
 // description, then its projects. (Email sign-up and social accounts are
 // Decamp-wide, in the top bar.) One narrow column, scaled down by --fit until it fits on screen.
-import type { Pillar } from '@shared/content/catalog';
+import type { Entry, Pillar } from '@shared/content/catalog';
 import { dots, GLYPH_ROWS } from '@shared/lib/dotmatrix';
 import { linkAttrs } from '@shared/lib/links';
 
@@ -37,9 +37,63 @@ const lights = (text: string) => dots(text, 0, 0);
 </div>
 
 {listed && (
-<ul class:list={['items', { drops: drops && rows.some((it) => it.list) }]}>
+<ul class:list={['items', { drops }]}>
   {rows.map((it, n) => {
     if (drops && it.list) {
+      const entries = (list: Entry[], holds?: (i: number) => string) => list.map((d, i) => {
+        const Row = d.url ? 'a' : 'span';
+        const led = d.place ? lights(d.place) : undefined;
+        // one with a list of its own folds down again
+        if (d.list) return (
+          <li data-holds={holds?.(i)}>
+            <details name={`rings-${p.key}`} data-entry={i}>
+              <summary class="item sub">
+                <span class="drop-no" aria-hidden="true"><i>#</i><i>{i + 1}</i></span>
+                <span class="item-name">{d.name}</span>
+                <span class="drop-arr" aria-hidden="true">↓</span>
+              </summary>
+              <ol class="drop-list">
+                {d.list.map((c, j) => (
+                  <li data-holds={`${holds?.(i)}#${j}`}>
+                    <button type="button" class="drop-item">
+                      <span class="drop-no" aria-hidden="true"><i>#</i><i>{j + 1}</i></span>
+                      <span class="drop-what"><span class="drop-name">{c.name}</span></span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          </li>
+        );
+        return (
+          <li data-holds={holds?.(i)}>
+            <Row class:list={['drop-item', { waiting: d.soon, issue: d.issue }]} data-item={d.item} {...(d.url ? linkAttrs(d.url) : {})}>
+              {d.issue ? (
+                <span class="drop-no"><i>Issue</i> <i>{d.issue}</i></span>
+              ) : (
+                <span class="drop-no" aria-hidden="true"><i>#</i><i>{i + 1}</i></span>
+              )}
+              <span class="drop-what">
+                {d.name && <span class="drop-name">{d.name}{d.url && !d.place && <span class="arr">↗</span>}</span>}
+                {led && (
+                  <span class="drop-place">
+                    <span class="sr">{d.place}</span>
+                    <svg class="lights" viewBox={`-0.5 0 ${led.cols + 1} ${GLYPH_ROWS}`} aria-hidden="true">
+                      <path class="glow" d={led.d} />
+                      <path d={led.d} />
+                    </svg>
+                    {d.url && <span class="arr">↗</span>}
+                  </span>
+                )}
+                {d.soon && <span class="drop-soon">Coming soon</span>}
+              </span>
+            </Row>
+          </li>
+        );
+      });
+      // one with rings folds down again, a list to each ring, from the outside in
+      // (`id`: what the orbs call each one: MyceliumNet.astro)
+      const groups = (it.rings ?? []).map((ring, k) => ({ name: ring.name, k, list: ring.list ?? it.list!, id: (i: number) => (ring.list ? `${i}@${k}` : i) })).reverse();
       return (
         <li class="drop-row">
           {/* (sharing a name, only one is open at a time) */}
@@ -50,35 +104,17 @@ const lights = (text: string) => dots(text, 0, 0);
               <span class="drop-arr" aria-hidden="true">↓</span>
             </summary>
             <ol class="drop-list">
-              {it.list.map((d, i) => {
-                const Row = d.url ? 'a' : 'span';
-                const led = d.place ? lights(d.place) : undefined;
-                return (
-                  <li>
-                    <Row class:list={['drop-item', { waiting: d.soon, issue: d.issue }]} data-item={d.item} {...(d.url ? linkAttrs(d.url) : {})}>
-                      {d.issue ? (
-                        <span class="drop-no"><i>Issue</i> <i>{d.issue}</i></span>
-                      ) : (
-                        <span class="drop-no" aria-hidden="true"><i>#</i><i>{i + 1}</i></span>
-                      )}
-                      <span class="drop-what">
-                        {d.name && <span class="drop-name">{d.name}{d.url && !d.place && <span class="arr">↗</span>}</span>}
-                        {led && (
-                          <span class="drop-place">
-                            <span class="sr">{d.place}</span>
-                            <svg class="lights" viewBox={`-0.5 0 ${led.cols + 1} ${GLYPH_ROWS}`} aria-hidden="true">
-                              <path class="glow" d={led.d} />
-                              <path d={led.d} />
-                            </svg>
-                            {d.url && <span class="arr">↗</span>}
-                          </span>
-                        )}
-                        {d.soon && <span class="drop-soon">Coming soon</span>}
-                      </span>
-                    </Row>
-                  </li>
-                );
-              })}
+              {it.rings ? groups.map(({ name, k, list, id }) => (
+                <li>
+                  <details name={`rings-${p.key}`} data-ring={k}>
+                    <summary class="item sub">
+                      <span class="item-name">{name}</span>
+                      <span class="drop-arr" aria-hidden="true">↓</span>
+                    </summary>
+                    <ol class="drop-list">{entries(list, (i) => `${p.key}/${it.name}#${id(i)}`)}</ol>
+                  </details>
+                </li>
+              )) : entries(it.list, (i) => `${p.key}/${it.name}#${i}`)}
             </ol>
           </details>
           {it.url && <a class="drop-out" {...linkAttrs(it.url)} aria-label={`Go to ${it.name}`}>↗</a>}
@@ -90,10 +126,12 @@ const lights = (text: string) => dots(text, 0, 0);
     return (
       <li>
         <Tag class:list={['item', { soon: it.soon }]} {...(Tag === 'a' ? linkAttrs(it.url) : {})}>
+          {drops && <span class="drop-mark" aria-hidden="true">{'/'.repeat(n + 1)}</span>}
           <span class="item-name">
             {it.name}
-            {Tag === 'a' && <span class="arr">↗</span>}
+            {Tag === 'a' && !drops && <span class="arr">↗</span>}
           </span>
+          {Tag === 'a' && drops && <span class="drop-out" aria-hidden="true">↗</span>}
           <span class="item-desc">{it.soon ? `Soon. ${it.desc}` : it.desc}</span>
         </Tag>
       </li>

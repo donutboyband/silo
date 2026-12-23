@@ -6,7 +6,7 @@
 // look-orbs.css mixes the colours from those.
 
 const WRITING =
-  '.about-btn, .top, .ticker, .node-label, .tip-label, .backdrop, .hyphae, .pick text, .enter, .player, .day-pick, .credits, ' +
+  '.about-btn, .top, .ticker, .node-label, .tip-label, .backdrop, .hyphae, .pick text, .enter, .player, .day-pick, .eggs, .credits, ' +
   '.focus';
 /** where to look, as shares across and down */
 const WIDE = [[0.08, 0.5], [0.5, 0.5], [0.92, 0.5]];

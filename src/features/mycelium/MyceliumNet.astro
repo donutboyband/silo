@@ -159,7 +159,7 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
                 })}
                 {look === 'orbs' && t.r ? (
                   /* its name, dead centre under it; a word to a line if it's long */
-                  <text class="tip-label name-under" y={t.r + (id === 'tall' ? 32 : 24)} text-anchor="middle">
+                  <text class="tip-label name-under" y={t.r + (id === 'tall' ? 25 : 18)} text-anchor="middle">
                     {(t.name.length > 10 ? t.name.split(' ') : [t.name]).map((line, k) => (
                       <tspan x="0" dy={k ? '1.1em' : 0}>{line}</tspan>
                     ))}
@@ -421,21 +421,17 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
       </g>
     )
   }
-  {/* the orbs look: the names of The Label's rings, and what's pointed at on
-      them (rings.client.ts paints and moves them) */}
+  {/* the orbs look: who's on Music's rings (rings.client.ts paints and moves
+      them, names and all) */}
   {look === 'orbs' && pillars.flatMap((p) => p.items.filter((it) => it.rings).map((it) => {
     const t = net.nodes.find((n) => n.key === p.key)!.tips.find((t) => t.name === it.name)!;
     const r = t.r!;
     return (
       <g class="rings" transform={`translate(${t.x} ${t.y})`} data-node={p.key} data-name={it.name} data-r={r} data-far={Math.round(RINGS[it.rings!.length - 1].far * r)}>
-        {it.rings!.map((ring, k) => (
-          <text class="tip-label ring-name" y={-Math.round((RINGS[k].far + 0.37) * r)} text-anchor="middle">{ring.name}</text>
-        ))}
         {it.rings!.flatMap((ring, k) => {
-          const from = k ? (ring.of ?? it.name) : it.name;
-          const list = (k ? (ring.list ?? p.items.find((q) => q.name === ring.of)?.list) : it.list) ?? [];
+          const list = (k ? ring.list : it.list) ?? [];
           return list.map((e, i) => (
-            <circle
+            <><circle
               class="ring-hit"
               r={(TAKEN * r * 1.25).toFixed(1)}
               role="img"
@@ -443,13 +439,35 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
               aria-label={`${ring.name}: ${e.name}`}
               data-ring={k}
               data-place={placeOf(k, i, list.length)}
-              data-holds={`${p.key}/${from}#${ring.list ? `${i}@${k}` : i}`}
+              data-holds={`${p.key}/${it.name}#${ring.list ? `${i}@${k}` : i}`}
               data-bud={k ? undefined : `${p.key}/${it.name}#${i}`}
               data-name={e.name}
             />
+            <text class="tip-label small-name" text-anchor="middle" aria-hidden="true">{e.name}</text></>
           ));
         })}
       </g>
     );
   }))}
+  {/* and every other small orb, with its name; one with a list of its own
+      opens into more (smalls.client.ts moves them) */}
+  {look === 'orbs' && (
+    <g class="smalls">
+      {pillars.flatMap((p) => p.items.filter((it) => it.list && !it.rings).flatMap((it) => it.list!.flatMap((e, i) => {
+        const path = `${p.key}/${it.name}#${i}`;
+        return [
+          <g class:list={['small', { opens: e.list }]} data-path={path} data-node={p.key} data-drop={it.name} data-entry={i} role={e.list ? 'button' : 'img'} tabindex={e.list ? 0 : undefined} aria-label={e.name}>
+            <circle class="small-hit" />
+            <text class="tip-label small-name" text-anchor="middle">{e.name}</text>
+          </g>,
+          ...(e.list ?? []).map((c, j) => (
+            <g class="small kid" data-path={`${path}#${j}`} data-in={path} data-n={j} data-of={e.list!.length} data-name={c.name} role="button" tabindex="0" aria-label={c.name}>
+              <circle class="small-hit" />
+              <rect class="small-hit" />
+            </g>
+          )),
+        ];
+      })))}
+    </g>
+  )}
 </svg>

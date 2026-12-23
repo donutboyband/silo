@@ -1,11 +1,13 @@
-// silo on Cloudflare Workers: an assets-only Worker (no server code) serving
-// the static Astro build in dist/.
+// silo on Cloudflare Workers: the static Astro build in dist/, plus one small
+// endpoint, /live.json, for the banner (src/live/worker.ts).
 // Deploy with `mise run deploy` (builds, then `wrangler deploy`).
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "silo", // must match the Worker's name in the Cloudflare dashboard
   "compatibility_date": "2026-11-08",
+  "main": "src/live/worker.ts",
   "assets": {
+    "binding": "ASSETS",
     "directory": "./dist",
     // unknown paths get dist/404.html with a 404 status
     "not_found_handling": "404-page",

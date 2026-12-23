@@ -1,22 +1,12 @@
 ---
 // The SILO title (which opens About) and the scrolling banner under it.
 import { banner, label } from '@shared/content/catalog';
-import { dots, GLYPH_ROWS } from '@shared/lib/dotmatrix';
+import { ROWS, PX, SEP, draw } from './board';
 
-// The banner is an LED board: the message is drawn in dots (dotmatrix.ts) over
-// a grid of unlit ones, and steps left a dot at a time. PX: screen pixels per
-// dot. The message runs two dots down from the top, with two below.
-const PX = 3;
-const PAD = 2;
-const ROWS = GLYPH_ROWS + 2 * PAD;
-const GAP = 6;
-const msg = dots(banner.text, 0, PAD);
-const sep = dots('///', msg.cols + GAP, PAD);
-const unit = msg.cols + GAP + sep.cols + GAP;
-// Enough copies that one group is wider than any screen; the track holds two
-// groups and steps left by exactly one, so the loop has no seam.
-const copies = Math.max(2, Math.ceil(3000 / PX / unit));
-const cols = unit * copies;
+// The banner is an LED board: its lines are drawn in dots (board.ts) over a grid
+// of unlit ones, and step left a dot at a time. The ones that never change are
+// here from the start; ticker.client.ts adds the live ones and does the moving.
+const lines = banner.flatMap((b) => ('text' in b ? [b] : []));
 ---
 
     {/* The title is the way into About. */}
@@ -34,48 +24,37 @@ const cols = unit * copies;
       </button>
     </h1>
 
-    <a class="ticker" href={banner.url} data-cols={cols} data-px={PX}>
-      <span class="sr">{banner.text}</span>
-      <span class="track" aria-hidden="true">
-        {
-          [0, 1].map((g) => (
-            <svg class="group" width={cols * PX} height={ROWS * PX} viewBox={`0 0 ${cols} ${ROWS}`}>
-              {/* the colours are attributes: selectors don't reach into a <use> */}
-              {g === 0 && (
-                <defs>
-                  <g id="ticker-msg" fill="none" stroke-linecap="round">
-                    {/* a soft halo under each lit dot: drawn, not a filter, so it costs nothing to move */}
-                    <path d={msg.d} stroke="#f4f1ea" stroke-width="1.7" stroke-opacity="0.13" />
-                    <path d={sep.d} stroke="#ff5b26" stroke-width="1.7" stroke-opacity="0.16" />
-                    <path d={msg.d} stroke="#f4f1ea" stroke-width="0.8" />
-                    <path d={sep.d} stroke="#ff5b26" stroke-width="0.8" />
-                  </g>
-                </defs>
-              )}
-              {Array.from({ length: copies }, (_, k) => (
-                <use href="#ticker-msg" x={k * unit} />
-              ))}
-            </svg>
-          ))
-        }
-      </span>
-    </a>
+    <div class="ticker" data-banner={JSON.stringify(banner)}>
+      <div class="track">
+        {/* twice over, so the loop has no seam */}
+        {[false, true].map((again) => (
+          <div class="group" aria-hidden={again ? 'true' : undefined}>
+            {lines.map(({ text, url }) => {
+              const Tag = url ? 'a' : 'span';
+              return [text, SEP].map((t) => {
+                const { d, cols } = draw(t);
+                const lit = t === SEP ? 'sep' : 'msg';
+                const svg = (
+                  <svg class={lit} width={cols * PX} height={ROWS * PX} viewBox={`0 0 ${cols} ${ROWS}`} aria-hidden="true">
+                    <path class="halo" d={d} />
+                    <path d={d} />
+                  </svg>
+                );
+                return t === SEP ? svg : (
+                  <Tag class="line" href={url} tabindex={url && again ? -1 : undefined}>
+                    <span class="sr">{text}</span>
+                    {svg}
+                  </Tag>
+                );
+              });
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
 
 <script>
-  // Step the board left a dot at a time, like an LED sign (WAAPI, so the CSP
-  // has nothing to allow). Hovering holds it.
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
-  document.querySelectorAll<HTMLElement>('.ticker').forEach((t) => {
-    if (reduce.matches) return;
-    const cols = Number(t.dataset.cols);
-    const px = Number(t.dataset.px);
-    const run = t.querySelector('.track')!.animate(
-      { transform: ['translateX(0)', `translateX(-${cols * px}px)`] },
-      { duration: cols * 66, iterations: Infinity, easing: `steps(${cols})` },
-    );
-    t.addEventListener('mouseenter', () => run.pause());
-    t.addEventListener('mouseleave', () => run.play());
-  });
+  import './ticker.client';
 </script>
 
 <style>
@@ -148,7 +127,35 @@ const cols = unit * copies;
     will-change: transform;
   }
   .group {
+    display: flex;
+    flex: none;
+  }
+</style>
+
+<style is:global>
+  /* (ticker.client.ts makes these too) */
+  .ticker .line {
+    position: relative;
     display: block;
     flex: none;
+  }
+  .ticker svg {
+    display: block;
+    flex: none;
+    fill: none;
+    stroke: var(--lit, #f4f1ea);
+    stroke-width: 0.8;
+    stroke-linecap: round;
+  }
+  .ticker .sep {
+    stroke: var(--slash, #ff5b26);
+  }
+  /* a soft halo under each lit dot: drawn, not a filter, so it costs nothing to move */
+  .ticker .halo {
+    stroke-width: 1.7;
+    stroke-opacity: 0.14;
+  }
+  .ticker a.line:is(:hover, :focus-visible) svg {
+    stroke: var(--slash, #ff5b26);
   }
 </style>

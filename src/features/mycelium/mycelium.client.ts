@@ -7,6 +7,7 @@
 // page with that silo open. Here, focusing pushes the silo's URL and title,
 // zooming out pushes the homepage's, and the browser's Back and Forward move
 // between them without reloading.
+import { DEEP, deepIn } from './smalls.client';
 import { EASE, circle, onActivate, reduceMotion as reduce } from '@shared/lib/reveal';
 import { initJukebox } from './jukebox.client';
 
@@ -249,8 +250,10 @@ export function initMycelium(root: HTMLElement) {
   const pickedIn = (key: string) => key ? panelFor(key).querySelector<HTMLElement>('details[open][data-drop]')?.dataset.drop : undefined;
   const ringsOf = (svg: Element, key: string, name?: string) =>
     [...svg.querySelectorAll<SVGGElement>('.rings')].find((g) => g.dataset.node === key && g.dataset.name === name);
-  /** closes the open project's rings, if it has any */
+  /** closes the innermost thing open: Campaigns' own orbs, or a project's rings */
   function closeRings() {
+    const deep = orbs && current ? panelFor(current).querySelector<HTMLDetailsElement>('details[data-drop][open] details[data-entry][open]') : null;
+    if (deep) return (deep.open = false), true;
     const name = orbs ? pickedIn(current) : undefined;
     if (!name || !ringsOf(root, current, name)) return false;
     panelFor(current).querySelector<HTMLDetailsElement>('details[open][data-drop]')!.open = false;
@@ -262,13 +265,21 @@ export function initMycelium(root: HTMLElement) {
     const tip = name && [...svg.querySelectorAll<SVGGElement>(`.colony[data-node="${key}"] .tip`)].find((t) => t.dataset.name === name);
     if (!tip) return box;
     const at = tip.transform.baseVal.getItem(0).matrix;
-    // The Label's: it comes to the middle, with room for its rings
-    const round = ringsOf(svg, key, name);
-    if (round) {
-      const R = Number(round.dataset.far) + Number(round.dataset.r) * 0.6;
+    const about = (x: number, y: number, R: number) => {
       const w = Math.max(((2 * R) / (1 - foot)) * (box[2] / box[3]), (2 * R) / (hi - lo)), h = (w * box[3]) / box[2];
-      return [at.e - ((lo + hi) / 2) * w, at.f - ((1 - foot) / 2) * h, w, h];
+      return [x - ((lo + hi) / 2) * w, y - ((1 - foot) / 2) * h, w, h];
+    };
+    // one of its small ones, open in its turn: right in on that
+    const deep = deepIn(root);
+    const bud = deep && tip.querySelector<SVGCircleElement>(`[data-bud="${CSS.escape(deep)}"]`);
+    if (bud) {
+      // it goes to the left of the space, with its stack beside it
+      const w = bud.r.baseVal.value / ((hi - lo) * DEEP.r), h = (w * box[3]) / box[2];
+      return [at.e + bud.cx.baseVal.value - (lo + (hi - lo) * DEEP.x) * w, at.f + bud.cy.baseVal.value - ((1 - foot) / 2) * h, w, h];
     }
+    // Music's: it comes to the middle, with room for its rings
+    const round = ringsOf(svg, key, name);
+    if (round) return about(at.e, at.f, Number(round.dataset.far) + Number(round.dataset.r) * 0.6);
     // what has to be in view: it, and what comes out of it
     const b0 = tip.getBBox();
     const l = at.e + b0.x, r = l + b0.width, t = at.f + b0.y, b = t + b0.height;
@@ -279,8 +290,8 @@ export function initMycelium(root: HTMLElement) {
     const cx = (l + r) / 2, cy = (t + b) / 2;
     let x = cx - ease((cx - x0) / vw, (lo + hi) / 2) * w;
     let y = cy - ease((cy - y0) / vh, (1 - foot) / 2) * h;
-    x = Math.min(l - 12 - lo * w, Math.max(r + 12 - hi * w, x));
-    y = Math.min(t - 12, Math.max(b + 12 - (1 - foot) * h, y));
+    x = Math.min(l - 30 - lo * w, Math.max(r + 30 - hi * w, x));
+    y = Math.min(t - 12, Math.max(b + 24 - (1 - foot) * h, y));
     return [x, y, w, h];
   }
   function markPicked() {
@@ -289,6 +300,7 @@ export function initMycelium(root: HTMLElement) {
       // (Decamp Mag's Locations isn't an orb of its own: nothing to lean in on)
       const ours = c.dataset.node === current && [...c.querySelectorAll<SVGGElement>('.tip')].some((t) => t.dataset.name === name);
       c.classList.toggle('leant', ours);
+      c.classList.toggle('deep', ours && !!deepIn(root));
       c.classList.toggle('ringed', ours && !!ringsOf(root, current, name));
       c.querySelectorAll<SVGGElement>('.tip').forEach((t) => t.classList.toggle('picked', ours && t.dataset.name === name));
     });
@@ -297,7 +309,10 @@ export function initMycelium(root: HTMLElement) {
     let due = 0;
     // (going from one to another, both say so: once is enough)
     root.addEventListener('toggle', (e) => {
-      if (!(e.target as Element).matches('details[data-drop]')) return;
+      const d = e.target as HTMLDetailsElement;
+      if (!d.matches('details[data-drop], details[data-entry]')) return;
+      // (closed, it folds what's in it away too)
+      if (!d.open) d.querySelectorAll<HTMLDetailsElement>('details[open]').forEach((x) => (x.open = false));
       cancelAnimationFrame(due);
       due = requestAnimationFrame(() => {
         markPicked();
@@ -340,12 +355,17 @@ export function initMycelium(root: HTMLElement) {
     if (phone.matches) return;
     // leave room for its longest dropdown, so opening one doesn't run off the page
     const detail = panel.querySelector('.silo-detail')!;
-    const lists = [...panel.querySelectorAll<HTMLDetailsElement>('details')].map((d) => ({ h: d.querySelector<HTMLElement>('.drop-list')!.offsetHeight }));
+    // (and in it, the longest of its own)
+    const lists = [...panel.querySelectorAll<HTMLDetailsElement>('details[data-drop]')].map((d) => {
+      const own = [...d.querySelectorAll<HTMLElement>('details .drop-list')];
+      const out = d.querySelector<HTMLElement>('details[open] .drop-list')?.offsetHeight ?? 0;
+      return { h: d.querySelector<HTMLElement>('.drop-list')!.offsetHeight - out + Math.max(0, ...own.map((l) => l.offsetHeight)) };
+    });
     const tall = () => {
       if (!lists.length) return panel.scrollHeight;
       const f = Number(panel.style.getPropertyValue('--fit') || 1);
       const longest = Math.max(...lists.map((l) => l.h)) * f;
-      const showing = panel.querySelector<HTMLElement>('details[open] .drop-list')?.offsetHeight ?? 0;
+      const showing = panel.querySelector<HTMLElement>('details[data-drop][open] .drop-list')?.offsetHeight ?? 0;
       const foot = detail.getBoundingClientRect().bottom - panel.getBoundingClientRect().top + panel.scrollTop + parseFloat(getComputedStyle(panel).paddingBottom);
       return Math.max(panel.scrollHeight, foot + longest - showing);
     };
@@ -403,7 +423,7 @@ export function initMycelium(root: HTMLElement) {
     // (and room for it over the map)
     if (orbs && key === 'decamp') (box.y -= 64), (box.height += 64);
     moving.forEach((a, i) => (a.currentTime = were[i]));
-    // (and as close in as Silo Recording, the widest, so orbs and names are one
+    // (and as close in as Decamp Records, the widest, so orbs and names are one
     // size from page to page; Decamp's map fits itself)
     const span = orbs && key !== 'decamp' ? svg.querySelector<SVGGElement>('.colony[data-node="recording"]')!.getBBox() : box;
     const [bw, bh] = [Math.max(box.width, span.width), Math.max(box.height, span.height)];
@@ -513,10 +533,17 @@ export function initMycelium(root: HTMLElement) {
       focusOn(col.dataset.node!, tip.dataset.name!);
     });
   });
+  // a small one with orbs of its own: out they come, or back in
+  root.querySelectorAll<SVGGElement>('.small.opens').forEach((s) =>
+    onActivate(s, () => {
+      const d = panelFor(s.dataset.node!).querySelector<HTMLDetailsElement>(`details[data-drop="${CSS.escape(s.dataset.drop!)}"] details[data-entry="${s.dataset.entry}"]`)!;
+      d.open = !d.open;
+    }),
+  );
   // Click anywhere off the drawing and its page to back out. The press has to
   // start out there too, so dragging to select text doesn't count, nor does a
   // click that's only closing an open menu.
-  const keep = '.focus, .colony, .moon, .rings, .bridge, .jukebox, .player, a, button, input, label, dialog, [role="button"]';
+  const keep = '.focus, .colony, .moon, .rings, .small, .bridge, .jukebox, .player, .eggs, a, button, input, label, dialog, [role="button"]';
   const isOut = (e: Event) => e.target instanceof Element && !e.target.closest(keep);
   let pressedOut = false;
   document.addEventListener(

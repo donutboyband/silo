@@ -10,9 +10,16 @@ export const orbs: Record<string, { colors: [string, string, string, string, str
   creators: { colors: ['#6f9a5c', '#a5c48c', '#dfe9b0', '#bcd8cc', '#fbffe8'], seed: 4.1, line: '#7cb82a' },
   label: { colors: ['#5a70dc', '#8b9ff0', '#cdbdf4', '#f0c2de', '#eef2ff'], seed: 5.7, line: '#5a6cf2' },
   linernotes: { colors: ['#3a1a5e', '#7a4fd0', '#f0a060', '#f6d58c', '#fff1dc'], seed: 7.2, line: '#8f63e6' },
+  // rose and brick, like a sitter's
+  portrait: { colors: ['#8e2f4c', '#e0687a', '#ffb38c', '#f9cdb4', '#fff0e6'], seed: 9.3, line: '#e8707a' },
+  // cold gin, olive and a bit of pimento
+  'quarter-millie-martini': { colors: ['#5d7a3a', '#c3cf8e', '#f4f1cf', '#dfeee6', '#fffff2'], seed: 10.6, line: '#b6bf5a' },
   maison: { colors: ['#0b3a42', '#1f8f86', '#8fe0b4', '#c98ae0', '#effff4'], seed: 8.4, line: '#4db89a' },
 };
-export const orbFor = (key: string, silo: string) => (key.toLowerCase() in orbs ? key.toLowerCase() : silo);
+export const orbFor = (key: string, silo: string) => {
+  const k = key.toLowerCase().replaceAll(' ', '-');
+  return k in orbs ? k : silo;
+};
 export const gradId = (key: string) => `orb-${key}`;
 
 /** On the way in the orbs wait stuck together in the middle, two over two, to be

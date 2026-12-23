@@ -9,6 +9,7 @@
 // A silo with a track (catalog `music.src`) plays that file. Until then it
 // plays a placeholder: a soft loop made in the browser with Web Audio, each
 // silo in its own key and tempo.
+import { find } from '@shared/lib/eggs';
 import { onActivate, reduceMotion as reduce } from '@shared/lib/reveal';
 import { glowWith } from './glow.client';
 import { stir } from './orbs.client';
@@ -210,6 +211,7 @@ export function initJukebox(root: HTMLElement) {
   if (!btns.length) return;
   const keys = [...new Set(btns.map((b) => b.dataset.play!))];
   let playing = '';
+  const played = new Set<string>();
   let paused = false;
   let player: Player | null = null;
 
@@ -318,6 +320,7 @@ export function initJukebox(root: HTMLElement) {
       return;
     }
     playing = key;
+    if (played.add(key).size === keys.length) find('rotation');
     const btn = btns.find((b) => b.dataset.play === key)!;
     player = btn.dataset.src ? track(btn.dataset.src, level()) : placeholder(key, level());
     const sound = () => (paused ? 0 : (player?.level() ?? 0));

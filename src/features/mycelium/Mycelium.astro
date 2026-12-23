@@ -36,7 +36,7 @@ const hand = look ? 0 : 1; // how hand-drawn the backdrops are
 // Decamp's projects are places, so its roots grow onto a US map.
 const us = usPaths();
 // Lo-fi drawings behind other nodes (placed in lib/layouts.ts by id):
-// Silo Recording floats over three farm silos, Sandbox sits in a box.
+// Decamp Records floats over three farm silos, Sandbox sits in a box.
 const arts = [
   { id: 'silo-art', art: siloArt(hand) },
   { id: 'box-art', art: boxArt() },
@@ -346,7 +346,7 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
     stroke-dashoffset: 0;
   }
 
-  /* backdrops (Decamp's map, Silo Recording's silo): hidden until the node
+  /* backdrops (Decamp's map, Decamp Records's silo): hidden until the node
      opens. Colour and dash offset are inherited by the paths inside the <use>. */
   .myc .backdrop {
     color: var(--c);
@@ -666,7 +666,7 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
   .myc .tall .open[data-node='decamp'] .node-label.below {
     transform: translate(-114px, -83px);
   }
-  /* Silo Recording's name goes above its node, clear of the three silos */
+  /* Decamp Records's name goes above its node, clear of the three silos */
   .myc .wide .open[data-node='recording'] .node-label.below {
     transform: translateY(-118px);
   }
