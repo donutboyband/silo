@@ -24,7 +24,7 @@ export interface Piece {
   fine: number;
   cell: (scale: number) => number;
   /** close in: the ground's own differences drawn out, and only the brightest
-   * lights full size, or a state's all one green and its city one white block */
+   * lights full size, or it's all one green and its city one white block */
   close?: boolean;
 }
 export const WHOLE: Piece = { x: 0, y: 0, w: W, h: H, fine: 2, cell: (s) => (s < 0.5 ? 10 : 5) };
@@ -62,7 +62,7 @@ function measure(day: HTMLImageElement, night: HTMLImageElement, land: Path2D, o
           on++;
           (r += ground[k]), (g += ground[k + 1]), (b += ground[k + 2]);
           // lamps are warm and the dark land is navy, so red alone tells them apart
-          const l = of.close ? clamp((lights[k] - 90) / 165) ** 1.7 : clamp((lights[k] - 70) / 170);
+          const l = of.close ? clamp((lights[k + 2] - 58) / 197) ** 1.5 : clamp((lights[k] - 70) / 170);
           lit += l;
           if (l > top) top = l;
         }
@@ -80,7 +80,7 @@ function measure(day: HTMLImageElement, night: HTMLImageElement, land: Path2D, o
         y: of.y + (y + n / 2) / of.fine,
         ground: `rgb(${rich.join(' ')})`,
         size: (0.36 + 0.58 * smooth(0.25, 0.72, dark)) * (0.65 + 0.35 * share),
-        light: clamp(0.86 * (lit / on) ** 0.8 + 0.26 * top - 0.17),
+        light: of.close ? 0.92 * (lit / on) ** 0.75 : clamp(0.86 * (lit / on) ** 0.8 + 0.26 * top - 0.17),
       });
     }
   return out;
@@ -109,16 +109,16 @@ export function usDots(day: HTMLImageElement, night: HTMLImageElement, land: Pat
       // amber where it's faint, near white in the middle of a city
       const t = smooth(0.2, 0.9, d.light);
       const lamp = [242 + 13 * t, 142 + 98 * t, 56 + 140 * t].map(Math.round).join(' ');
-      if (d.light > 0.4) {
+      if (d.light > (of.close ? 0.8 : 0.4)) {
         const R = cell * (1.2 + 1.3 * d.light);
         const halo = b.g.createRadialGradient(d.x, d.y, 0, d.x, d.y, R);
-        halo.addColorStop(0, `rgb(${lamp} / ${0.11 * d.light})`);
+        halo.addColorStop(0, `rgb(${lamp} / ${(of.close ? 0.035 : 0.11) * d.light})`);
         halo.addColorStop(1, `rgb(${lamp} / 0)`);
         b.g.fillStyle = halo;
         round(b.g, d.x, d.y, R);
       }
       b.g.fillStyle = `rgb(${lamp})`;
-      round(b.g, d.x, d.y, (cell / 2) * (0.3 + 0.68 * d.light));
+      round(b.g, d.x, d.y, (cell / 2) * (of.close ? 0.14 + 0.76 * d.light : 0.3 + 0.68 * d.light));
     }
     made = { scale, cell, day: a.c, night: b.c };
   };

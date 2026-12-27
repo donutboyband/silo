@@ -124,13 +124,13 @@ export function sunMap(root: HTMLElement) {
     return { land, of, load, ready, dots: usDots(day, night, land, of) };
   };
   const whole = ground(land, srcs, WHOLE);
-  // The state Studios opens into: a closer look at the same map.
-  const states = [...root.querySelectorAll<SVGGElement>('.state')].map((g) => {
+  // The area Studios opens into: a closer look at the same map.
+  const areas = [...root.querySelectorAll<SVGGElement>('.area')].map((g) => {
     const [x, y, w, h] = g.dataset.box!.split(' ').map(Number);
-    return { g, svg: g.ownerSVGElement!, path: `${g.dataset.node}/${g.dataset.name}`, name: g.dataset.state!.toLowerCase(), of: { x, y, w, h, fine: 4, cell: (s: number) => (s < 2.6 ? 1.5 : 1.25), close: true } };
+    return { g, svg: g.ownerSVGElement!, path: `${g.dataset.node}/${g.dataset.name}`, name: g.dataset.area!.toLowerCase(), of: { x, y, w, h, fine: 8, cell: (s: number) => (s < 12 ? 0.375 : 0.25), close: true } };
   });
   const near = new Map<string, ReturnType<typeof ground>>();
-  for (const s of states) {
+  for (const s of areas) {
     if (near.has(s.name)) continue;
     near.set(s.name, ground(new Path2D(s.g.querySelector('path')!.getAttribute('d')!), document.querySelector<SVGGElement>('#usmap')!.dataset[s.name]!.split('|'), s.of));
   }
@@ -152,22 +152,23 @@ export function sunMap(root: HTMLElement) {
     g.restore();
   };
 
-  let out = 0; // how far the state's unfolded
-  let now: (typeof states)[number] | undefined; // and which
+  const WAIT = 0.3; // (the view's on its way there first)
+  let wound = 0, out = 0; // how far the area's rolled out
+  let now: (typeof areas)[number] | undefined; // and which
   /** one frame of it. `there`: its orb's in its place. How much of it there is, 0 to 1. */
-  const unfold = (dt: number, there: (path: string) => boolean) => {
+  const unroll = (dt: number, there: (path: string) => boolean) => {
     const d = root.querySelector<HTMLElement>('.focus:not([hidden]) details[data-drop][open]');
     const path = root.classList.contains('focused') && d ? `${d.closest<HTMLElement>('.focus')!.dataset.pillar}/${d.dataset.drop}` : '';
-    const open = states.find((s) => s.path === path && s.svg.checkVisibility());
+    const open = areas.find((s) => s.path === path && s.svg.checkVisibility());
     if (open) now = open;
     const to = !!open && there(path);
-    out = dt ? Math.min(1, Math.max(0, out + (to ? dt / 1.5 : -dt / 0.45))) : Number(to);
-    states.forEach((s) => s.g.classList.toggle('on', s === open && out > 0.5));
-    return out;
+    wound = dt ? Math.min(1, Math.max(0, wound + (to ? dt / 2.1 : -dt / 0.5))) : Number(to);
+    out = Math.max(0, (wound - WAIT) / (1 - WAIT));
+    areas.forEach((s) => s.g.classList.toggle('on', s === open && out > 0.5));
+    return { out, far: smooth(out) };
   };
-  const FOLDS = 4;
-  /** the state, coming down out of its orb a fold at a time, like a paper map */
-  const paintState = (g: CanvasRenderingContext2D, m: DOMMatrix, hour: number) => {
+  /** the area, rolling out to the left from its orb, like a paper map */
+  const paintArea = (g: CanvasRenderingContext2D, m: DOMMatrix, hour: number) => {
     if (!now || !out) return;
     const [move, scale] = [0, 1].map((i) => now!.g.transform.baseVal.getItem(i).matrix);
     g.save();
@@ -177,17 +178,31 @@ export function sunMap(root: HTMLElement) {
       const at = g.getTransform();
       const { x, y, w, h } = now.of;
       g.setTransform(1, 0, 0, 1, 0, 0);
-      const [left, wide, tall] = [Math.floor(at.e + x * at.a) - 40, Math.ceil(w * at.a) + 80, (h * at.d) / FOLDS];
-      let top = at.f + y * at.d;
       if (out === 1) g.drawImage(sheet, 0, 0);
-      else
-        for (let i = 0; i < FOLDS; i++) {
-          const e = smooth(Math.min(1, Math.max(0, out * 1.9 - i * 0.3)));
-          if (e < 0.01) break;
-          g.globalAlpha = Math.min(1, e * 1.6);
-          g.drawImage(sheet, left, at.f + y * at.d + i * tall, wide, tall, left, top, wide, tall * e);
-          top += tall * e;
+      else {
+        const pad = at.a; // (the lights spill over the edge a little)
+        const [right, top, wide, tall] = [Math.round(at.e + (x + w) * at.a + pad), Math.floor(at.f + y * at.d - pad), w * at.a + 2 * pad, Math.ceil(h * at.d + 2 * pad)];
+        // flat as far as `edge`; the rest's still on the roll, which gets thinner as it goes
+        const e = smooth(out);
+        const R = wide * 0.085 * Math.sqrt(1 - e) + 0.5;
+        const flat = Math.round((wide + R) * e - R * (1 - e));
+        const edge = right - flat;
+        if (flat > 0) g.drawImage(sheet, edge, top, flat, tall, edge, top, flat, tall);
+        // the roll: round the far side and back over the top, a sliver at a time
+        const N = 26;
+        const from = Math.max(0, flat);
+        for (let i = 0; i < N; i++) {
+          const [a, b] = [(i / N) * Math.PI, ((i + 1) / N) * Math.PI];
+          const [sa, sb] = [from + a * R, from + b * R];
+          if (sa >= wide) break;
+          const [xa, xb] = [right - from - Math.sin(a) * R, right - from - Math.sin(b) * R];
+          const left = Math.min(xa, xb), thin = Math.abs(xb - xa) + 0.6;
+          // (it lifts towards you, so it's a touch bigger, and dimmer where it turns away)
+          const up = ((1 - Math.cos(b)) / 2) * R * 0.22;
+          g.globalAlpha = Math.min(1, e * 8) * (0.5 + 0.5 * Math.abs(Math.cos((a + b) / 2)));
+          g.drawImage(sheet, right - sb, top, sb - sa, tall, left, top - up, thin, tall + 2 * up);
         }
+      }
     }
     g.restore();
   };
@@ -282,5 +297,5 @@ export function sunMap(root: HTMLElement) {
     slope = slopeAt(hour);
     return { k, ride };
   };
-  return { move, paint, dark, unfold, paintState };
+  return { move, paint, dark, unroll, paintArea };
 }

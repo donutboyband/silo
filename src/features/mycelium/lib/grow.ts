@@ -7,7 +7,7 @@
 
 import { placeOf, ringAt, TAKEN } from './rings';
 import type { Pillar, PillarKey } from '@shared/content/catalog';
-import { placeOnMap, stateMap } from './usmap';
+import { placeOnMap, closeUp } from './usmap';
 import { CANOPY_R, willow } from './willow';
 
 export type Pt = { x: number; y: number };
@@ -38,8 +38,8 @@ export interface Tip {
    * for each thing in its list (relative to it) */
   r?: number;
   buds?: { x: number; y: number; r: number; place?: number }[];
-  /** the state it opens into, hung under it: where the US map's own corner
-   * would be, its scale, and the state's box on it */
+  /** the area it opens into, off to its left: where the US map's own corner
+   * would be, its scale, and the area's box on it */
   map?: { name: string; x: number; y: number; s: number; box: { x: number; y: number; w: number; h: number }; land: string };
   x: number;
   y: number;
@@ -593,16 +593,16 @@ export function grow(
       const lean = Math.sign(Math.round((tip.x - o.x) / 10));
       const step = Math.min(44, 150 / list.length);
       if (map) {
-        // its orb over the state, like the sun over Decamp Mag's
-        const { land, ...area } = stateMap(map);
-        const s = (tip.r * 15) / area.h;
-        const [x, y] = [-(area.x + area.w / 2) * s, tip.r * 1.7 - area.y * s];
+        // its orb out over the lake, and the land to the left of it
+        const { land, ...area } = closeUp(map);
+        const s = (tip.r * (layout.h > layout.w ? 9.5 : 12.5)) / area.h;
+        const [x, y] = [tip.r * -0.75 - (area.x + area.w) * s, -(area.y + area.h * 0.2) * s];
         tip.map = { name: map, x: r1(x), y: r1(y), s, box: area, land };
         tip.buds = list.map((e, i) => {
           const c = placeOnMap(e.at!);
           const q = { x: x + c.x * s, y: y + c.y * s };
           lines.push(thread(pt, { x: pt.x + q.x, y: pt.y + q.y }, i % 2 ? -0.16 : 0.16, [{ name, node: p.key }, { name: `${name}#${i}`, node: p.key }], { delay: at, dur: 700 }));
-          return { x: r1(q.x), y: r1(q.y), r: r1(tip.r! * 0.5) };
+          return { x: r1(q.x), y: r1(q.y), r: r1(tip.r! * 0.56) };
         });
         return;
       }

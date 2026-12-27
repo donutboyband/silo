@@ -74,9 +74,10 @@ export interface Item {
    * three at most, and folds down again to a list for each. The first holds its
    * `list`; the others their own. Places not taken stay open. */
   rings?: { name: string; list?: Entry[] }[];
-  /** Opens as a map of one state, in dots like Decamp Mag's, with its `list`
-   * where they are on it (the orbs look). Run scripts/state-photos.mjs for a new one. */
-  map?: 'Illinois';
+  /** Opens as a close-up map of one area, in dots like Decamp Mag's, with its
+   * `list` where they are on it (the orbs look). For a new one: lib/areas.ts in
+   * features/mycelium, then scripts/area-photos.mjs. */
+  map?: 'Chicagoland';
   /** Not out yet: rendered dim, not linked. */
   soon?: boolean;
   /** For Decamp issues: the year it happens, e.g. '2026'. */
@@ -135,9 +136,9 @@ export const pillars: Pillar[] = [
         name: 'Studios',
         desc: 'Recording studios.',
         url: `mailto:${label.contact}?subject=Studio`,
-        map: 'Illinois',
+        map: 'Chicagoland',
         list: [
-          { name: 'Silo Studios', place: 'Woodstock', at: [42.3147, -88.4487], labelSide: 'left' },
+          { name: 'Silo Studios', place: 'Woodstock', at: [42.3147, -88.4487], labelSide: 'right' },
           { name: 'Ivy Studios', place: 'Chicago', at: [41.8781, -87.6298], labelSide: 'right', soon: true },
         ],
       },

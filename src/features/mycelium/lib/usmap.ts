@@ -6,6 +6,8 @@ import { feature, mesh } from 'topojson-client';
 import { presimplify, simplify } from 'topojson-simplify';
 import type { Topology, GeometryCollection } from 'topojson-specification';
 import usRaw from 'us-atlas/states-albers-10m.json';
+import countiesRaw from 'us-atlas/counties-albers-10m.json';
+import { areaMap } from './areas';
 
 // The atlas is already projected with this projection; cities use it too.
 const albers = geoAlbersUsa().scale(1300).translate([487.5, 305]);
@@ -26,15 +28,8 @@ export function usPaths(detail = 0.5) {
   };
 }
 
-/** One state, at the same scale, and the box round it that its pictures cover
- * (scripts/state-photos.mjs cuts them to the same one). */
-export function stateMap(name: string) {
-  const us = usRaw as unknown as Topology<{ states: GeometryCollection<{ name: string }> }>;
-  const shape = feature(us, us.objects.states).features.find((f) => f.properties.name === name)!;
-  const [[l, t], [r, b]] = geoPath().bounds(shape);
-  const [x, y] = [Math.floor(l) - 2, Math.floor(t) - 2];
-  return { land: geoPath().digits(2)(shape)!, x, y, w: Math.ceil(r) + 2 - x, h: Math.ceil(b) + 2 - y };
-}
+/** A closer look at one area (lib/areas.ts). */
+export const closeUp = (name: string) => areaMap(name, countiesRaw);
 
 /** Where [latitude, longitude] lands in the 975x610 box. */
 export function placeOnMap([lat, lon]: [number, number]) {

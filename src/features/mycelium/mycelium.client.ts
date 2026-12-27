@@ -250,15 +250,15 @@ export function initMycelium(root: HTMLElement) {
   const pickedIn = (key: string) => key ? panelFor(key).querySelector<HTMLElement>('details[open][data-drop]')?.dataset.drop : undefined;
   const ringsOf = (svg: Element, key: string, name?: string) =>
     [...svg.querySelectorAll<SVGGElement>('.rings')].find((g) => g.dataset.node === key && g.dataset.name === name);
-  /** the state a project opens into (Studios) */
-  const stateOf = (svg: Element, key: string, name?: string) =>
-    [...svg.querySelectorAll<SVGGElement>('.state')].find((g) => g.dataset.node === key && g.dataset.name === name);
+  /** the area a project opens into (Studios) */
+  const areaOf = (svg: Element, key: string, name?: string) =>
+    [...svg.querySelectorAll<SVGGElement>('.area')].find((g) => g.dataset.node === key && g.dataset.name === name);
   /** closes the innermost thing open: Campaigns' own orbs, or a project's rings or map */
   function closeRings() {
     const deep = orbs && current ? panelFor(current).querySelector<HTMLDetailsElement>('details[data-drop][open] details[data-entry][open]') : null;
     if (deep) return (deep.open = false), true;
     const name = orbs ? pickedIn(current) : undefined;
-    if (!name || !(ringsOf(root, current, name) || stateOf(root, current, name))) return false;
+    if (!name || !(ringsOf(root, current, name) || areaOf(root, current, name))) return false;
     panelFor(current).querySelector<HTMLDetailsElement>('details[open][data-drop]')!.open = false;
     return true;
   }
@@ -284,16 +284,16 @@ export function initMycelium(root: HTMLElement) {
     const round = ringsOf(svg, key, name);
     if (round) return about(at.e, at.f, Number(round.dataset.far) + Number(round.dataset.r) * 0.6);
     // Studios's: the same, over its map
-    const state = stateOf(svg, key, name);
-    if (state) {
-      const low = phone.matches ? 0.16 : foot; // (clear of the player)
-      const [move, scale] = [0, 1].map((i) => state.transform.baseVal.getItem(i).matrix);
-      const [, by, , bh] = state.dataset.box!.split(' ').map(Number);
+    const area = areaOf(svg, key, name);
+    if (area) {
+      const [move, scale] = [0, 1].map((i) => area.transform.baseVal.getItem(i).matrix);
+      const [bx, by, , bh] = area.dataset.box!.split(' ').map(Number);
       const R = tip.querySelector<SVGCircleElement>('.orb:not(.bud, .halo)')!.r.baseVal.value * 1.1;
-      const [top, end] = [at.f - R - 14, move.f + (by + bh) * scale.a];
-      // (as tall as the space, and wide enough for the names)
-      const h = Math.max((end - top) / (1 - low - 0.03), ((R * 11) / (hi - lo)) * (box[3] / box[2])), w = (h * box[2]) / box[3];
-      return [at.e - ((lo + hi) / 2) * w, (top + end) / 2 - ((1 - low) / 2) * h, w, h];
+      const [l, r] = [move.e + bx * scale.a, at.e + R];
+      const [t, b] = [Math.min(at.f - R, move.f + by * scale.a), move.f + (by + bh) * scale.a];
+      const low = phone.matches ? 0.16 : foot; // (clear of the player)
+      const w = Math.max((r - l) / (hi - lo - 0.05), ((b - t) / (1 - low - 0.08)) * (box[2] / box[3])), h = (w * box[3]) / box[2];
+      return [(l + r) / 2 - ((lo + hi) / 2) * w, (t + b) / 2 - ((1 - low) / 2) * h, w, h];
     }
     // what has to be in view: it, and what comes out of it
     const b0 = tip.getBBox();
@@ -316,8 +316,8 @@ export function initMycelium(root: HTMLElement) {
       const ours = c.dataset.node === current && [...c.querySelectorAll<SVGGElement>('.tip')].some((t) => t.dataset.name === name);
       c.classList.toggle('leant', ours);
       c.classList.toggle('deep', ours && !!deepIn(root));
-      c.classList.toggle('ringed', ours && !!(ringsOf(root, current, name) || stateOf(root, current, name)));
-      c.classList.toggle('mapped', ours && !!stateOf(root, current, name));
+      c.classList.toggle('ringed', ours && !!(ringsOf(root, current, name) || areaOf(root, current, name)));
+      c.classList.toggle('mapped', ours && !!areaOf(root, current, name));
       c.querySelectorAll<SVGGElement>('.tip').forEach((t) => t.classList.toggle('picked', ours && t.dataset.name === name));
     });
   }
@@ -559,7 +559,7 @@ export function initMycelium(root: HTMLElement) {
   // Click anywhere off the drawing and its page to back out. The press has to
   // start out there too, so dragging to select text doesn't count, nor does a
   // click that's only closing an open menu.
-  const keep = '.focus, .colony, .moon, .rings, .state, .small, .bridge, .jukebox, .player, .eggs, a, button, input, label, dialog, [role="button"]';
+  const keep = '.focus, .colony, .moon, .rings, .area, .small, .bridge, .jukebox, .player, .eggs, a, button, input, label, dialog, [role="button"]';
   const isOut = (e: Event) => e.target instanceof Element && !e.target.closest(keep);
   let pressedOut = false;
   document.addEventListener(

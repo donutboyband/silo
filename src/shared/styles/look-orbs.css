@@ -260,12 +260,12 @@ html[data-look='orbs'] body .myc .on-map .where {
 html[data-look='orbs'] body .myc .far {
   display: none;
 }
-/* the state Studios opens into: its orbs are drawn on the picture */
-html[data-look='orbs'] body .myc .state {
+/* the area Studios opens into: its orbs are drawn on the picture */
+html[data-look='orbs'] body .myc .area {
   fill: transparent;
   pointer-events: none;
 }
-html[data-look='orbs'] body .myc .state.on {
+html[data-look='orbs'] body .myc .area.on {
   pointer-events: auto;
 }
 /* one of them open: everything else steps out of the way */

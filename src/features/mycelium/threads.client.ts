@@ -35,6 +35,8 @@ interface End {
   off: Pt | null; // where it is mid-flight, from home
   stem?: End;
   bud?: SVGCircleElement;
+  /** on a map that rolls out: how much of it has to be out to get here, 0 to 1 */
+  past?: number;
   /** on a ring round it: which place (lib/rings.ts) */
   place?: number;
 }
@@ -71,7 +73,15 @@ export function threads(root: HTMLElement) {
         const stem = end([silo, name.split('#')[0]]);
         // it starts out inside its orb
         const out = { x: stem.out.x + bud.cx.baseVal.value, y: stem.out.y + bud.cy.baseVal.value };
-        ends.set(id, { silo, name, home: stem.home, out, p: 0, e: 0, off: null, stem, bud, place: bud.dataset.place ? Number(bud.dataset.place) : undefined });
+        const area = [...svg.querySelectorAll<SVGGElement>('.area')].find((g) => g.dataset.node === silo && g.dataset.name === stem.name);
+        let past: number | undefined;
+        if (area) {
+          const [x, , w] = area.dataset.box!.split(' ').map(Number);
+          const s = area.transform.baseVal.getItem(1).matrix.a;
+          const right = place(area).x + (x + w) * s;
+          past = (right - (place(bud.closest<SVGGElement>('.tip')!).x + bud.cx.baseVal.value)) / (w * s);
+        }
+        ends.set(id, { silo, name, home: stem.home, out, p: 0, e: 0, off: null, stem, bud, past, place: bud.dataset.place ? Number(bud.dataset.place) : undefined });
       } else if (!ends.has(id)) {
         const moon = [...svg.querySelectorAll<SVGGElement>('.moon')].find((m) => m.dataset.name === name && m.dataset.node === silo);
         const body = moon?.querySelector<SVGGElement>('.moon-body') ?? undefined;
@@ -109,6 +119,8 @@ export function threads(root: HTMLElement) {
   const parted = new Map<string, { x: number; y: number; r: number }>();
   /** Decamp Mag's orb, off across its map (sunmap.client.ts): how far from its place */
   const ride = new Map<string, Pt>();
+  /** how much of an open project's map has rolled out (sunmap.client.ts) */
+  const roll = { out: 0 };
   /** and how far each project's got to its place, 0 to 1 */
   const arrived = new Map<string, number>();
   let clock = 0;
@@ -165,12 +177,15 @@ export function threads(root: HTMLElement) {
       if (!o.stem || !o.bud) continue;
       // out once its orb has arrived, and back in as it leaves
       const s = o.stem;
-      const to = s.silo === focus && s.p > 0.97 && o.name.startsWith(`${picked}#`) ? 1 : 0;
+      const to = s.silo === focus && s.p > 0.97 && o.name.startsWith(`${picked}#`) && (o.past === undefined || roll.out > o.past) ? 1 : 0;
       if (o.p !== to) moving = true;
-      o.p = jump ? to : toward(o.p, to, dt / (to ? 1.1 : 0.35));
+      o.p = jump ? to : toward(o.p, to, dt / (to ? (o.past === undefined ? 1.1 : 0.7) : 0.35));
       o.e = 1 - (1 - o.p) ** 3;
       const at = s.off ?? { x: s.out.x * s.e, y: s.out.y * s.e };
-      const rel = o.place === undefined
+      // (on a map it comes up where it is, once the map's got there)
+      const rel = o.past !== undefined
+        ? { x: o.out.x - s.out.x, y: o.out.y - s.out.y }
+        : o.place === undefined
         ? { x: (o.out.x - s.out.x) * o.e, y: (o.out.y - s.out.y) * o.e }
         : ringAt(0, o.place, Number(net.svg.querySelector<SVGGElement>('.rings')!.dataset.r), o.e, clock);
       o.off = { x: at.x + rel.x, y: at.y + rel.y };
@@ -222,5 +237,5 @@ export function threads(root: HTMLElement) {
     net.settled = !moving;
     return lines;
   };
-  return Object.assign(draw, { buds, parted, ride, arrived, time: () => clock });
+  return Object.assign(draw, { buds, parted, ride, roll, arrived, time: () => clock });
 }
