@@ -1,7 +1,10 @@
 // Decamp Mag's page: its orb is the sun, always above the map. It crosses from
 // east to west through the country's day and drifts back, pale, overnight. The
 // land is lit by where daylight really falls at that hour, and where it's dark
-// it's the country from space at night (assets/us-night-*.webp).
+// it's the country from space at night (assets/us-night-*.webp), all of it in
+// round dots (usdots.client.ts).
+import { usDots } from './usdots.client';
+
 const RAD = Math.PI / 180;
 const LAT = 39, LON = -98; // the middle of the country
 const smooth = (x: number) => x * x * (3 - 2 * x);
@@ -47,8 +50,8 @@ function pathAt(hour: number) {
 /** The land's colour by how high the sun stands there, from 18 degrees below
  * the horizon (0) to 18 above (1). */
 const LAND: [at: number, r: number, g: number, b: number, a: number][] = [
-  [0, 8, 16, 50, 0.92],
-  [0.32, 14, 26, 70, 0.88],
+  [0, 66, 82, 134, 0.88],
+  [0.32, 60, 72, 128, 0.86],
   [0.42, 42, 40, 92, 0.7],
   [0.48, 168, 88, 127, 0.46],
   [0.54, 255, 141, 92, 0.5],
@@ -105,20 +108,21 @@ export function sunMap(root: HTMLElement) {
     return { svg, node, land, x: move.e - at.e, y: move.f - at.f, ox: move.e, oy: move.f, s: scale.a };
   });
   const land = new Path2D(document.querySelector('#usmap path')!.getAttribute('d')!);
-  // NASA's pictures (scripts/us-photos.mjs), night then day, big enough that
-  // they're never enlarged. Fetched on the first visit, or in a quiet moment.
+  // NASA's pictures (scripts/us-photos.mjs), night then day, for the dots to be
+  // made from. Fetched on the first visit, or in a quiet moment.
   const srcs = document.querySelector<SVGGElement>('#usmap')!.dataset.photos!.split('|');
   const [night, day] = [new Image(), new Image()];
   const fetchThem = () => {
     if (night.src) return;
-    const big = Math.max(innerWidth, 900) * Math.min(2, devicePixelRatio) > 3500 ? 2 : 0;
-    night.src = srcs[big];
-    day.src = srcs[big + 1];
+    night.src = srcs[0];
+    day.src = srcs[1];
   };
   (window.requestIdleCallback ?? setTimeout)(fetchThem);
   const ready = (i: HTMLImageElement) => i.complete && i.naturalWidth > 0;
-  const dusk = document.createElement('canvas');
+  const dots = usDots(day, night, land);
+  const [dusk, sheet] = [document.createElement('canvas'), document.createElement('canvas')];
   const dg = dusk.getContext('2d')!;
+  const sg = sheet.getContext('2d')!;
   let slope = slopeAt(12);
 
   /** the land; `m` is the drawing's own place on this canvas */
@@ -130,7 +134,7 @@ export function sunMap(root: HTMLElement) {
     g.save();
     g.setTransform(m.translate(n.ox, n.oy).scale(n.s));
     const insets = INSETS.map((i) => share(heightAt(hour, i.lat, i.lon)));
-    const within = (i: number, draw: () => void) => {
+    const within = (g: CanvasRenderingContext2D, i: number, draw: () => void) => {
       g.save();
       g.beginPath();
       trace(g, INSETS[i].edge);
@@ -138,7 +142,7 @@ export function sunMap(root: HTMLElement) {
       draw();
       g.restore();
     };
-    const rest = (draw: () => void) => {
+    const rest = (g: CanvasRenderingContext2D, draw: () => void) => {
       g.save();
       g.beginPath();
       g.rect(-100, -100, 1200, 900);
@@ -147,37 +151,52 @@ export function sunMap(root: HTMLElement) {
       draw();
       g.restore();
     };
+    // the light on the land: gold, then orange, then dusk
+    const wash = (g: CanvasRenderingContext2D, over: boolean) => {
+      const fill = g.createLinearGradient(...slope.from, ...slope.to);
+      for (const l of LAND) fill.addColorStop(l[0], colour(l[0], over));
+      rest(g, () => ((g.fillStyle = fill), g.fillRect(0, 0, 975, 610)));
+      INSETS.forEach((_, i) => within(g, i, () => ((g.fillStyle = colour(insets[i], over)), g.fillRect(-60, 0, 1100, 640))));
+    };
     fetchThem();
-    g.imageSmoothingQuality = dg.imageSmoothingQuality = 'high';
-    const lit = ready(day);
     g.globalAlpha = fade;
-    g.clip(land);
-    if (lit) g.drawImage(day, 0, 0, 975, 610);
-    // the light on it: gold, then orange, then dusk
-    const fill = g.createLinearGradient(...slope.from, ...slope.to);
-    for (const l of LAND) fill.addColorStop(l[0], colour(l[0], lit));
-    rest(() => ((g.fillStyle = fill), g.fillRect(0, 0, 975, 610)));
-    INSETS.forEach((_, i) => within(i, () => ((g.fillStyle = colour(insets[i], lit)), g.fillRect(-60, 0, 1100, 640))));
-    if (ready(night)) {
-      // the night, at the screen's own pixels, where it's dark
-      const { width: w, height: h } = g.canvas;
-      if (dusk.width !== w || dusk.height !== h) (dusk.width = w), (dusk.height = h);
-      dg.setTransform(1, 0, 0, 1, 0, 0);
-      dg.globalCompositeOperation = 'source-over';
-      dg.clearRect(0, 0, w, h);
-      dg.setTransform(g.getTransform());
-      dg.drawImage(night, 0, 0, 975, 610);
-      dg.globalCompositeOperation = 'destination-in';
-      const mask = dg.createLinearGradient(...slope.from, ...slope.to);
-      for (let i = 0; i <= 8; i++) mask.addColorStop(ON + ((OFF - ON) * i) / 8, `rgb(0 0 0 / ${1 - smooth(i / 8)})`);
-      dg.fillStyle = mask;
-      dg.fillRect(-10, -10, 995, 630);
-      rest(() => (g.setTransform(1, 0, 0, 1, 0, 0), g.drawImage(dusk, 0, 0)));
-      INSETS.forEach((_, i) => {
-        g.globalAlpha = fade * smooth(Math.min(1, Math.max(0, (OFF - insets[i]) / (OFF - ON))));
-        if (g.globalAlpha > 0.01) within(i, () => g.drawImage(night, 0, 0, 975, 610));
-      });
+    if (!ready(day) || !ready(night)) {
+      g.clip(land);
+      wash(g, false);
+      g.restore();
+      return;
     }
+    // On sheets of their own, at the screen's own pixels: the ground's dots with
+    // the light on them, then the cities' dots where it's dark.
+    const at = g.getTransform();
+    const { width: w, height: h } = g.canvas;
+    const pics = dots(at.a, devicePixelRatio);
+    for (const [c, q] of [[sheet, sg], [dusk, dg]] as const) {
+      if (c.width !== w || c.height !== h) (c.width = w), (c.height = h);
+      q.setTransform(1, 0, 0, 1, 0, 0);
+      q.globalCompositeOperation = 'source-over';
+      q.clearRect(0, 0, w, h);
+      q.setTransform(at);
+      q.imageSmoothingQuality = 'high';
+    }
+    const put = (g: CanvasRenderingContext2D, pic: HTMLCanvasElement) => g.drawImage(pic, 0, 0, pic.width / pics.scale, pic.height / pics.scale);
+    put(sg, pics.day);
+    sg.globalCompositeOperation = 'source-atop';
+    wash(sg, true);
+    sg.globalCompositeOperation = 'source-over';
+    put(dg, pics.night);
+    dg.globalCompositeOperation = 'destination-in';
+    const mask = dg.createLinearGradient(...slope.from, ...slope.to);
+    for (let i = 0; i <= 8; i++) mask.addColorStop(ON + ((OFF - ON) * i) / 8, `rgb(0 0 0 / ${1 - smooth(i / 8)})`);
+    dg.fillStyle = mask;
+    dg.fillRect(-20, -20, 1015, 650);
+    rest(sg, () => (sg.setTransform(1, 0, 0, 1, 0, 0), sg.drawImage(dusk, 0, 0)));
+    INSETS.forEach((_, i) => {
+      const dark = smooth(Math.min(1, Math.max(0, (OFF - insets[i]) / (OFF - ON))));
+      if (dark > 0.01) within(sg, i, () => ((sg.globalAlpha = dark), put(sg, pics.night)));
+    });
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(sheet, 0, 0);
     g.restore();
   };
 
