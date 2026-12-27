@@ -594,13 +594,13 @@ export function grow(
       const step = Math.min(44, 150 / list.length);
       if (map) {
         // its orb out over the lake, and the land to the left of it
-        const { land, ...area } = closeUp(map);
+        const { land, box: area, at: spot } = closeUp(map);
         const s = (tip.r * (layout.h > layout.w ? 9.5 : 12.5)) / area.h;
         const [x, y] = [tip.r * -0.75 - (area.x + area.w) * s, -(area.y + area.h * 0.2) * s];
         tip.map = { name: map, x: r1(x), y: r1(y), s, box: area, land };
         tip.buds = list.map((e, i) => {
-          const c = placeOnMap(e.at!);
-          const q = { x: x + c.x * s, y: y + c.y * s };
+          const c = spot(e.at!);
+          const q = { x: x + c[0] * s, y: y + c[1] * s };
           lines.push(thread(pt, { x: pt.x + q.x, y: pt.y + q.y }, i % 2 ? -0.16 : 0.16, [{ name, node: p.key }, { name: `${name}#${i}`, node: p.key }], { delay: at, dur: 700 }));
           return { x: r1(q.x), y: r1(q.y), r: r1(tip.r! * 0.56) };
         });
