@@ -89,7 +89,7 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
           )}
           <g class="hyphae" aria-hidden="true">
             {n.lines.map((h) => (
-              <path class:list={[{ tie: h.tie, thread: h.ends }]} data-ends={threadOf(h.ends)['data-ends']} data-who={threadOf(h.ends)['data-who']} d={h.d} stroke-width={h.w} stroke-opacity={h.o} pathLength="1" data-delay={h.delay} data-dur={h.dur} />
+              <path class:list={[{ tie: h.tie, thread: h.ends, far: h.ends && n.tips.some((t) => t.map && h.ends![1].name.startsWith(`${t.name}#`)) }]} data-ends={threadOf(h.ends)['data-ends']} data-who={threadOf(h.ends)['data-who']} d={h.d} stroke-width={h.w} stroke-opacity={h.o} pathLength="1" data-delay={h.delay} data-dur={h.dur} />
             ))}
           </g>
 
@@ -155,7 +155,7 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
                 )}
                 {look === 'orbs' && t.buds?.map((b, i) => {
                   const key = orbFor(t.name, n.key);
-                  return <circle class="orb bud" cx={b.x} cy={b.y} r={b.r} data-bud={`${n.key}/${t.name}#${i}`} data-place={b.place} data-orb={key} fill={`url(#${orbGradId(key)})`} />;
+                  return <circle class:list={['orb', 'bud', { far: t.map }]} cx={b.x} cy={b.y} r={b.r} data-bud={`${n.key}/${t.name}#${i}`} data-place={b.place} data-orb={key} fill={`url(#${orbGradId(key)})`} />;
                 })}
                 {look === 'orbs' && t.r ? (
                   /* its name, dead centre under it; a word to a line if it's long */
@@ -449,6 +449,16 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
       </g>
     );
   }))}
+  {/* the state a project opens into (Studios): sunmap.client.ts paints it. This
+      is only its shape, so a click on the land isn't a click outside. */}
+  {look === 'orbs' && net.nodes.flatMap((n) => n.tips.filter((t) => t.map).map((t) => {
+    const m = t.map!;
+    return (
+      <g class="state" transform={`translate(${Math.round((t.x + m.x) * 10) / 10} ${Math.round((t.y + m.y) * 10) / 10}) scale(${m.s.toFixed(4)})`} data-node={n.key} data-name={t.name} data-state={m.name} data-box={[m.box.x, m.box.y, m.box.w, m.box.h].join(' ')}>
+        <path d={m.land} />
+      </g>
+    );
+  }))}
   {/* and every other small orb, with its name; one with a list of its own
       opens into more (smalls.client.ts moves them) */}
   {look === 'orbs' && (
@@ -458,7 +468,15 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
         return [
           <g class:list={['small', { opens: e.list }]} data-path={path} data-node={p.key} data-drop={it.name} data-entry={i} role={e.list ? 'button' : 'img'} tabindex={e.list ? 0 : undefined} aria-label={e.name}>
             <circle class="small-hit" />
-            <text class="tip-label small-name" text-anchor="middle">{e.name}</text>
+            {it.map ? (
+              /* on its map: beside it, with the place underneath */
+              <text class="tip-label small-name on-map" text-anchor={e.labelSide === 'left' ? 'end' : 'start'}>
+                <tspan>{e.name}</tspan>
+                <tspan class="where" dy="1.15em">{e.place}{e.soon && ', soon'}</tspan>
+              </text>
+            ) : (
+              <text class="tip-label small-name" text-anchor="middle">{e.name}</text>
+            )}
           </g>,
           ...(e.list ?? []).map((c, j) => (
             <g class="small kid" data-path={`${path}#${j}`} data-in={path} data-n={j} data-of={e.list!.length} data-name={c.name} role="button" tabindex="0" aria-label={c.name}>

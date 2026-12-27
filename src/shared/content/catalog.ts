@@ -54,6 +54,9 @@ export interface Entry {
   soon?: boolean;
   /** For an issue: its number, in place of 1, 2, 3. */
   issue?: string;
+  /** On its project's `map`: [latitude, longitude], and which side its name goes. */
+  at?: [number, number];
+  labelSide?: 'left' | 'right';
   /** What it opens into in turn: its own orbs, round it, and a dropdown in the dropdown. */
   list?: Entry[];
   /** The project on the drawing this is (by name): clicking that opens to here. */
@@ -71,6 +74,9 @@ export interface Item {
    * three at most, and folds down again to a list for each. The first holds its
    * `list`; the others their own. Places not taken stay open. */
   rings?: { name: string; list?: Entry[] }[];
+  /** Opens as a map of one state, in dots like Decamp Mag's, with its `list`
+   * where they are on it (the orbs look). Run scripts/state-photos.mjs for a new one. */
+  map?: 'Illinois';
   /** Not out yet: rendered dim, not linked. */
   soon?: boolean;
   /** For Decamp issues: the year it happens, e.g. '2026'. */
@@ -129,9 +135,10 @@ export const pillars: Pillar[] = [
         name: 'Studios',
         desc: 'Recording studios.',
         url: `mailto:${label.contact}?subject=Studio`,
+        map: 'Illinois',
         list: [
-          { name: 'Silo Studios', place: 'Woodstock' },
-          { name: 'Ivy Studios', place: 'Chicago', soon: true },
+          { name: 'Silo Studios', place: 'Woodstock', at: [42.3147, -88.4487], labelSide: 'left' },
+          { name: 'Ivy Studios', place: 'Chicago', at: [41.8781, -87.6298], labelSide: 'right', soon: true },
         ],
       },
       {

@@ -605,14 +605,19 @@ export function initOrbs(root: HTMLElement) {
     if (ride) lines.ride.set('decamp', ride);
     else lines.ride.delete('decamp');
     const net = noon ? suns.find((c) => c.getBoundingClientRect().width)?.ownerSVGElement : undefined;
-    ground.el.hidden = !net;
-    if (net) {
+    // (or Studios is open, on its state)
+    const unfolded = crossing.unfold(still ? 0 : dt, (path) => (lines.arrived.get(path) ?? 0) > 0.97);
+    const shown = net ?? (unfolded ? [...root.querySelectorAll<SVGSVGElement>('.net')].find((n) => n.checkVisibility()) : undefined);
+    ground.el.hidden = !shown;
+    if (shown) {
       fit(ground.el, W, H);
       ground.el.style.cssText = map.el.style.cssText;
       ground.g.setTransform(1, 0, 0, 1, 0, 0);
       ground.g.clearRect(0, 0, W, H);
-      const m = net.getScreenCTM()!;
-      crossing.paint(ground.g, new DOMMatrix([m.a * dpr, 0, 0, m.d * dpr, m.e * dpr, (m.f - box.top + lead) * dpr]), sky.hour);
+      const m = shown.getScreenCTM()!;
+      const place = new DOMMatrix([m.a * dpr, 0, 0, m.d * dpr, m.e * dpr, (m.f - box.top + lead) * dpr]);
+      if (net) crossing.paint(ground.g, place, sky.hour);
+      if (unfolded) crossing.paintState(ground.g, place, sky.hour);
     }
     const sun = noon ? suns.map((c) => c.getBoundingClientRect()).find((r) => r.width) : undefined;
     if (sun) {

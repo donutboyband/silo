@@ -34,6 +34,12 @@ export function deepIn(root: ParentNode): string | undefined {
 export function caption(text: SVGTextElement, x: number, y: number, r: number, px: number) {
   const small = innerWidth < 700; // (a phone)
   text.style.fontSize = `${((small ? 9 : 11.5) / px).toFixed(2)}px`;
+  if (text.classList.contains('on-map')) {
+    // to one side, its two lines level with the orb
+    const side = text.getAttribute('text-anchor') === 'end' ? -1 : 1;
+    for (const t of text.children) t.setAttribute('x', (x + side * (r + 7 / px)).toFixed(1));
+    return text.setAttribute('y', (y - (small ? 1 : 2) / px).toFixed(1));
+  }
   text.setAttribute('x', x.toFixed(1));
   text.setAttribute('y', (y + r + (small ? 13 : 17) / px).toFixed(1));
 }

@@ -3,7 +3,7 @@
 // land is lit by where daylight really falls at that hour, and where it's dark
 // it's the country from space at night (assets/us-night-*.webp), all of it in
 // round dots (usdots.client.ts).
-import { usDots } from './usdots.client';
+import { usDots, WHOLE, type Piece } from './usdots.client';
 
 const RAD = Math.PI / 180;
 const LAT = 39, LON = -98; // the middle of the country
@@ -111,15 +111,29 @@ export function sunMap(root: HTMLElement) {
   // NASA's pictures (scripts/us-photos.mjs), night then day, for the dots to be
   // made from. Fetched on the first visit, or in a quiet moment.
   const srcs = document.querySelector<SVGGElement>('#usmap')!.dataset.photos!.split('|');
-  const [night, day] = [new Image(), new Image()];
-  const fetchThem = () => {
-    if (night.src) return;
-    night.src = srcs[0];
-    day.src = srcs[1];
+  /** some land to draw: its shape, its pictures, its dots */
+  const ground = (land: Path2D, srcs: string[], of: Piece) => {
+    const [night, day] = [new Image(), new Image()];
+    const load = () => {
+      if (night.src) return;
+      night.src = srcs[0];
+      day.src = srcs[1];
+    };
+    (window.requestIdleCallback ?? setTimeout)(load);
+    const ready = () => [night, day].every((i) => i.complete && i.naturalWidth > 0);
+    return { land, of, load, ready, dots: usDots(day, night, land, of) };
   };
-  (window.requestIdleCallback ?? setTimeout)(fetchThem);
-  const ready = (i: HTMLImageElement) => i.complete && i.naturalWidth > 0;
-  const dots = usDots(day, night, land);
+  const whole = ground(land, srcs, WHOLE);
+  // The state Studios opens into: a closer look at the same map.
+  const states = [...root.querySelectorAll<SVGGElement>('.state')].map((g) => {
+    const [x, y, w, h] = g.dataset.box!.split(' ').map(Number);
+    return { g, svg: g.ownerSVGElement!, path: `${g.dataset.node}/${g.dataset.name}`, name: g.dataset.state!.toLowerCase(), of: { x, y, w, h, fine: 4, cell: (s: number) => (s < 2.6 ? 1.5 : 1.25), close: true } };
+  });
+  const near = new Map<string, ReturnType<typeof ground>>();
+  for (const s of states) {
+    if (near.has(s.name)) continue;
+    near.set(s.name, ground(new Path2D(s.g.querySelector('path')!.getAttribute('d')!), document.querySelector<SVGGElement>('#usmap')!.dataset[s.name]!.split('|'), s.of));
+  }
   const [dusk, sheet] = [document.createElement('canvas'), document.createElement('canvas')];
   const dg = dusk.getContext('2d')!;
   const sg = sheet.getContext('2d')!;
@@ -132,7 +146,55 @@ export function sunMap(root: HTMLElement) {
     const fade = Number(getComputedStyle(n.land).opacity) * (getComputedStyle(n.land).visibility === 'hidden' ? 0 : 1);
     if (fade < 0.01) return;
     g.save();
+    g.globalAlpha = fade;
     g.setTransform(m.translate(n.ox, n.oy).scale(n.s));
+    if (light(g, whole, hour)) g.setTransform(1, 0, 0, 1, 0, 0), g.drawImage(sheet, 0, 0);
+    g.restore();
+  };
+
+  let out = 0; // how far the state's unfolded
+  let now: (typeof states)[number] | undefined; // and which
+  /** one frame of it. `there`: its orb's in its place. How much of it there is, 0 to 1. */
+  const unfold = (dt: number, there: (path: string) => boolean) => {
+    const d = root.querySelector<HTMLElement>('.focus:not([hidden]) details[data-drop][open]');
+    const path = root.classList.contains('focused') && d ? `${d.closest<HTMLElement>('.focus')!.dataset.pillar}/${d.dataset.drop}` : '';
+    const open = states.find((s) => s.path === path && s.svg.checkVisibility());
+    if (open) now = open;
+    const to = !!open && there(path);
+    out = dt ? Math.min(1, Math.max(0, out + (to ? dt / 1.5 : -dt / 0.45))) : Number(to);
+    states.forEach((s) => s.g.classList.toggle('on', s === open && out > 0.5));
+    return out;
+  };
+  const FOLDS = 4;
+  /** the state, coming down out of its orb a fold at a time, like a paper map */
+  const paintState = (g: CanvasRenderingContext2D, m: DOMMatrix, hour: number) => {
+    if (!now || !out) return;
+    const [move, scale] = [0, 1].map((i) => now!.g.transform.baseVal.getItem(i).matrix);
+    g.save();
+    g.setTransform(m.translate(move.e, move.f).scale(scale.a));
+    slope = slopeAt(hour);
+    if (light(g, near.get(now.name)!, hour)) {
+      const at = g.getTransform();
+      const { x, y, w, h } = now.of;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      const [left, wide, tall] = [Math.floor(at.e + x * at.a) - 40, Math.ceil(w * at.a) + 80, (h * at.d) / FOLDS];
+      let top = at.f + y * at.d;
+      if (out === 1) g.drawImage(sheet, 0, 0);
+      else
+        for (let i = 0; i < FOLDS; i++) {
+          const e = smooth(Math.min(1, Math.max(0, out * 1.9 - i * 0.3)));
+          if (e < 0.01) break;
+          g.globalAlpha = Math.min(1, e * 1.6);
+          g.drawImage(sheet, left, at.f + y * at.d + i * tall, wide, tall, left, top, wide, tall * e);
+          top += tall * e;
+        }
+    }
+    g.restore();
+  };
+
+  /** the land with the light on it, onto `sheet`; `g` has its place, and gets a
+   * plain one while the pictures aren't here yet (then it says no) */
+  const light = (g: CanvasRenderingContext2D, { land, load, ready, dots, of }: ReturnType<typeof ground>, hour: number) => {
     const insets = INSETS.map((i) => share(heightAt(hour, i.lat, i.lon)));
     const within = (g: CanvasRenderingContext2D, i: number, draw: () => void) => {
       g.save();
@@ -158,13 +220,11 @@ export function sunMap(root: HTMLElement) {
       rest(g, () => ((g.fillStyle = fill), g.fillRect(0, 0, 975, 610)));
       INSETS.forEach((_, i) => within(g, i, () => ((g.fillStyle = colour(insets[i], over)), g.fillRect(-60, 0, 1100, 640))));
     };
-    fetchThem();
-    g.globalAlpha = fade;
-    if (!ready(day) || !ready(night)) {
+    load();
+    if (!ready()) {
       g.clip(land);
       wash(g, false);
-      g.restore();
-      return;
+      return false;
     }
     // On sheets of their own, at the screen's own pixels: the ground's dots with
     // the light on them, then the cities' dots where it's dark.
@@ -179,7 +239,7 @@ export function sunMap(root: HTMLElement) {
       q.setTransform(at);
       q.imageSmoothingQuality = 'high';
     }
-    const put = (g: CanvasRenderingContext2D, pic: HTMLCanvasElement) => g.drawImage(pic, 0, 0, pic.width / pics.scale, pic.height / pics.scale);
+    const put = (g: CanvasRenderingContext2D, pic: HTMLCanvasElement) => g.drawImage(pic, of.x, of.y, pic.width / pics.scale, pic.height / pics.scale);
     put(sg, pics.day);
     sg.globalCompositeOperation = 'source-atop';
     wash(sg, true);
@@ -191,17 +251,15 @@ export function sunMap(root: HTMLElement) {
     dg.fillStyle = mask;
     dg.fillRect(-20, -20, 1015, 650);
     rest(sg, () => (sg.setTransform(1, 0, 0, 1, 0, 0), sg.drawImage(dusk, 0, 0)));
-    INSETS.forEach((_, i) => {
+    if (of === WHOLE) INSETS.forEach((_, i) => {
       const dark = smooth(Math.min(1, Math.max(0, (OFF - insets[i]) / (OFF - ON))));
       if (dark > 0.01) within(sg, i, () => ((sg.globalAlpha = dark), put(sg, pics.night)));
     });
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.drawImage(sheet, 0, 0);
-    g.restore();
+    return true;
   };
 
   /** the cities' names sit on the picture, so they're light whatever the sky's doing */
-  const dark = (el: Element) => p > 0.5 && !!el.closest('.colony[data-node="decamp"] .tip');
+  const dark = (el: Element) => (p > 0.5 && !!el.closest('.colony[data-node="decamp"] .tip')) || el.matches('.on-map');
 
   let p = root.querySelector('.colony.open[data-node="decamp"]') ? 1 : 0;
 
@@ -224,5 +282,5 @@ export function sunMap(root: HTMLElement) {
     slope = slopeAt(hour);
     return { k, ride };
   };
-  return { move, paint, dark };
+  return { move, paint, dark, unfold, paintState };
 }

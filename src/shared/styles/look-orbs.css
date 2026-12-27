@@ -253,6 +253,21 @@ html[data-look='orbs'] body .myc .small:is(.opens, .kid) {
 html[data-look='orbs'] body .myc .small:is(.opens, .kid):focus-visible .small-hit {
   stroke: var(--fg);
 }
+html[data-look='orbs'] body .myc .on-map .where {
+  fill-opacity: 0.8;
+}
+/* what's out on it: only there to say where (or the silo would be measured with it) */
+html[data-look='orbs'] body .myc .far {
+  display: none;
+}
+/* the state Studios opens into: its orbs are drawn on the picture */
+html[data-look='orbs'] body .myc .state {
+  fill: transparent;
+  pointer-events: none;
+}
+html[data-look='orbs'] body .myc .state.on {
+  pointer-events: auto;
+}
 /* one of them open: everything else steps out of the way */
 html[data-look='orbs'] body .myc .colony.leant.deep.deep.deep :is(.tip > *, .node .node-body, .node .node-label) {
   opacity: 0;
@@ -1166,7 +1181,8 @@ html[data-look='orbs'] body .myc .day-pick button:is(:hover, :focus-visible, [ar
 }
 
 /* a city's name over the lights at night: full strength, with the dark behind it */
-html[data-look='orbs'] body .myc [data-node='decamp'] .tip-label.ink-light {
+html[data-look='orbs'] body .myc [data-node='decamp'] .tip-label.ink-light,
+html[data-look='orbs'] body .myc .on-map.ink-light {
   opacity: 1;
   fill-opacity: 1;
   paint-order: stroke;
@@ -1192,6 +1208,12 @@ html[data-look='orbs'] body .myc .colony.ringed .picked .tip-label.name-under {
 }
 html[data-look='orbs'] body .myc .tall .colony.ringed .picked .tip-label.name-under {
   font-size: 14px;
+}
+html[data-look='orbs'] body .myc .colony.ringed.mapped .picked .tip-label.name-under {
+  font-size: 13px;
+}
+html[data-look='orbs'] body .myc .tall .colony.ringed.mapped .picked .tip-label.name-under {
+  font-size: 19px;
 }
 html[data-look='orbs'] body .myc .colony.ringed :is(.tip:not(.picked), .node) {
   pointer-events: none;

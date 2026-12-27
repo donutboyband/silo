@@ -7,7 +7,7 @@
 
 import { placeOf, ringAt, TAKEN } from './rings';
 import type { Pillar, PillarKey } from '@shared/content/catalog';
-import { placeOnMap } from './usmap';
+import { placeOnMap, stateMap } from './usmap';
 import { CANOPY_R, willow } from './willow';
 
 export type Pt = { x: number; y: number };
@@ -38,6 +38,9 @@ export interface Tip {
    * for each thing in its list (relative to it) */
   r?: number;
   buds?: { x: number; y: number; r: number; place?: number }[];
+  /** the state it opens into, hung under it: where the US map's own corner
+   * would be, its scale, and the state's box on it */
+  map?: { name: string; x: number; y: number; s: number; box: { x: number; y: number; w: number; h: number }; land: string };
   x: number;
   y: number;
   lx: number;
@@ -585,10 +588,24 @@ export function grow(
       if (!tip?.r) return;
       // and what's in its list branches off it: outwards, or either side of
       // the middle one, clear of its name underneath
-      const { list = [], rings } = p.items.find((it) => it.name === name)!;
+      const { list = [], rings, map } = p.items.find((it) => it.name === name)!;
       const DEG = Math.PI / 180;
       const lean = Math.sign(Math.round((tip.x - o.x) / 10));
       const step = Math.min(44, 150 / list.length);
+      if (map) {
+        // its orb over the state, like the sun over Decamp Mag's
+        const { land, ...area } = stateMap(map);
+        const s = (tip.r * 15) / area.h;
+        const [x, y] = [-(area.x + area.w / 2) * s, tip.r * 1.7 - area.y * s];
+        tip.map = { name: map, x: r1(x), y: r1(y), s, box: area, land };
+        tip.buds = list.map((e, i) => {
+          const c = placeOnMap(e.at!);
+          const q = { x: x + c.x * s, y: y + c.y * s };
+          lines.push(thread(pt, { x: pt.x + q.x, y: pt.y + q.y }, i % 2 ? -0.16 : 0.16, [{ name, node: p.key }, { name: `${name}#${i}`, node: p.key }], { delay: at, dur: 700 }));
+          return { x: r1(q.x), y: r1(q.y), r: r1(tip.r! * 0.5) };
+        });
+        return;
+      }
       tip.buds = list.map((_, i) => {
         const deg = lean
           ? (lean < 0 ? 200 : -20) + (i - (list.length - 1) / 2) * step * lean

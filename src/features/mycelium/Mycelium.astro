@@ -17,6 +17,8 @@ import { gradId as orbGradId, orbs } from './lib/orbs';
 import { usPaths } from './lib/usmap';
 import night2 from './assets/us-night-2x.webp';
 import day2 from './assets/us-day-2x.webp';
+import illinoisNight from './assets/illinois-night.webp';
+import illinoisDay from './assets/illinois-day.webp';
 import { siloArt } from './lib/silo-art';
 import { boxArt } from './lib/box-art';
 import { jukeboxArt } from './lib/jukebox-art';
@@ -103,7 +105,7 @@ Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).di
           </>
         )
       }
-      <g id="usmap" data-photos={look === 'orbs' ? [night2, day2].map((p) => p.src).join('|') : undefined}>
+      <g id="usmap" data-photos={look === 'orbs' ? [night2, day2].map((p) => p.src).join('|') : undefined} data-illinois={look === 'orbs' ? [illinoisNight, illinoisDay].map((p) => p.src).join('|') : undefined}>
         <path d={us.land} fill="currentColor" fill-opacity="0.03" stroke="none" />
         {/* (the orbs look has no border: its light makes the shape) */}
         {look !== 'orbs' && (

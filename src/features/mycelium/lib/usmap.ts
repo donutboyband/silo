@@ -26,6 +26,16 @@ export function usPaths(detail = 0.5) {
   };
 }
 
+/** One state, at the same scale, and the box round it that its pictures cover
+ * (scripts/state-photos.mjs cuts them to the same one). */
+export function stateMap(name: string) {
+  const us = usRaw as unknown as Topology<{ states: GeometryCollection<{ name: string }> }>;
+  const shape = feature(us, us.objects.states).features.find((f) => f.properties.name === name)!;
+  const [[l, t], [r, b]] = geoPath().bounds(shape);
+  const [x, y] = [Math.floor(l) - 2, Math.floor(t) - 2];
+  return { land: geoPath().digits(2)(shape)!, x, y, w: Math.ceil(r) + 2 - x, h: Math.ceil(b) + 2 - y };
+}
+
 /** Where [latitude, longitude] lands in the 975x610 box. */
 export function placeOnMap([lat, lon]: [number, number]) {
   const [x, y] = albers([lon, lat]) ?? [0, 0];
