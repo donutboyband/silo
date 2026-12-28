@@ -1,8 +1,8 @@
 // What the banner shows that changes by the minute: Chicago teams' games, some
-// stocks, and the weather in Kalamazoo. Fetched on the server (worker.ts, or
+// stocks, L trains, and the weather in Kalamazoo. Fetched on the server (worker.ts, or
 // astro.config.mjs in development) and served as /live.json, so visitors only
-// ever talk to this site. All free, keyless feeds; ESPN's and CNBC's aren't
-// official, so whatever fails is simply left out.
+// ever talk to this site. All free, keyless feeds; ESPN's, CNBC's and
+// the CTA's train map aren't official, so whatever fails is simply left out.
 
 const TEAMS = [
   'football/nfl/teams/chi', // Bears
@@ -16,9 +16,14 @@ const TEAMS = [
 /** Tesla always shows, and one of the others, picked at random each visit */
 const STOCKS = ['TSLA', 'CAKE', 'HOG', 'WOOF', 'BOOT', 'PLAY', 'SPOT'];
 
+/** the L's lines, by the letters the CTA's map goes by */
+const L: Record<string, string> = { R: 'Red', B: 'Blue', T: 'Brown', G: 'Green', O: 'Orange', V: 'Pink', P: 'Purple', Y: 'Yellow' };
+
 export interface Live {
   games: string[];
   stocks: string[];
+  /** where a train is right now, one for each line that's running */
+  trains: string[];
   /** in Kalamazoo, in Fahrenheit */
   degrees?: number;
 }
@@ -49,9 +54,20 @@ export function sayGame(e: any, now = new Date()): string | undefined {
   return `${name(away)} at ${name(home)} · ${night ? 'Tonight' : 'Today'} ${chicago(at, { hour: 'numeric', minute: '2-digit' })} CT`;
 }
 
+/** Any one of a line's trains, and the stop it's coming up on. (The feed is
+ * made for the CTA's own page, so the names have bits of that in them.) */
+export function sayTrain(on: any): string | undefined {
+  const plain = (s: string) => s.replace(/<.*|&nbsp;.*| \(.*/s, '').trim();
+  const says = (on.Markers ?? []).flatMap((m: any) => {
+    const next = plain(m.Predictions?.[0]?.[1] ?? ''), to = plain(m.DestName ?? '');
+    return m.IsSched || !next || !to || next.length > 28 ? [] : [`${L[on.Line]} Line to ${to} · Next stop ${next}`];
+  });
+  return says[Math.floor(Math.random() * says.length)];
+}
+
 export async function live(): Promise<Live> {
   const or = <T>(p: Promise<T>, none: T) => p.catch(() => none);
-  const [teams, stocks, degrees] = await Promise.all([
+  const [teams, stocks, trains, degrees] = await Promise.all([
     Promise.all(TEAMS.map((t) => or(get(`https://site.api.espn.com/apis/site/v2/sports/${t}`).then((d) => (d.team.nextEvent ?? []) as any[]), []))),
     or(
       get(`https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=${STOCKS.join('%7C')}&requestMethod=itv&noform=1&output=json`).then((d) =>
@@ -61,6 +77,12 @@ export async function live(): Promise<Live> {
             const by = parseFloat(q.change_pct) || 0; // ("UNCH" when it hasn't moved)
             return `${q.symbol} $${q.last} ${by < 0 ? '▼' : '▲'}${Math.abs(by).toFixed(2)}%`;
           }),
+      ),
+      [] as string[],
+    ),
+    or(
+      get(`https://www.transitchicago.com/traintracker/PredictionMap/tmTrains.aspx?line=${Object.keys(L).join('%2C')}&MaxPredictions=1`).then((d) =>
+        (d.dataObject as any[]).filter((on) => L[on.Line]).flatMap((on) => sayTrain(on) ?? []),
       ),
       [] as string[],
     ),
@@ -80,5 +102,5 @@ export async function live(): Promise<Live> {
       if (say) games.set(e.id, say);
     } catch {}
   }
-  return { games: [...games.values()], stocks, degrees };
+  return { games: [...games.values()], stocks, trains, degrees };
 }

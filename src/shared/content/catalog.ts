@@ -280,7 +280,7 @@ export const pillars: Pillar[] = [
 /** The scrolling strip under the title, in order. Add anything: a line of text,
  * with a url if it goes somewhere. The `live` ones fill themselves in, and are
  * left out when there's nothing to say (features/masthead/ticker.client.ts, src/live). */
-export type BannerItem = { text: string; url?: string } | { live: 'games' | 'stocks' | 'kalamazoo' | 'moon' | 'summer' };
+export type BannerItem = { text: string; url?: string } | { live: 'games' | 'stocks' | 'train' | 'another-train' | 'kalamazoo' | 'moon' | 'summer' };
 const project = (name: string): BannerItem => {
   const it = pillars.flatMap((p) => p.items).find((it) => it.name === name)!;
   return { text: `${it.name} · ${it.desc.replace(/\.$/, '')}`, url: it.url };
@@ -294,9 +294,11 @@ export const banner: BannerItem[] = [
   { text: 'Decamp Mag Issue 1 · Asheville, NC · Coming soon' },
   { live: 'kalamazoo' },
   project('Maison'),
+  { live: 'train' },
   { live: 'moon' },
   project('Song Seed'),
   { text: 'Ivy Studios · Chicago · Coming soon' },
+  { live: 'another-train' },
   { live: 'summer' },
   project('Linernotes'),
   { text: 'Decamp Mag Issue 2 · Catskill, NY · Coming soon' },

@@ -1,6 +1,6 @@
 // Runs the banner: steps the board left a dot at a time, like an LED sign
 // (WAAPI, so the CSP has nothing to allow), and fills in its live lines: the
-// scores, stocks and weather from /live.json (src/live), and a few it works out
+// scores, stocks, trains and weather from /live.json (src/live), and a few it works out
 // itself. Hovering holds it.
 import type { BannerItem } from '@shared/content/catalog';
 import type { Live } from '../../live/live';
@@ -10,7 +10,7 @@ import { draw, PX, ROWS, SEP } from './board';
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const DAY = 86_400_000;
 const pick = Math.random(); // which stock it is, this visit
-let news: Live = { games: [], stocks: [] };
+let news: Live = { games: [], stocks: [], trains: [] };
 
 /** how much of the moon is lit, 0 to 1 */
 const moon = (now: Date) => {
@@ -35,6 +35,14 @@ function lines(item: BannerItem): { text: string; url?: string; egg?: EggId }[] 
     case 'stocks': {
       const [first, ...rest] = news.stocks;
       return first ? say(first, ...(rest.length ? [rest[Math.floor(pick * rest.length)]] : [])) : [];
+    }
+    // two of them, never on the same line
+    case 'train':
+    case 'another-train': {
+      const all = news.trains;
+      const i = Math.floor(pick * all.length);
+      if (item.live === 'train') return all.length ? say(all[i]) : [];
+      return all.length > 1 ? say(all[(i + (all.length >> 1)) % all.length]) : [];
     }
     case 'kalamazoo': {
       const time = now.toLocaleTimeString('en-US', { timeZone: 'America/Detroit', hour: 'numeric', minute: '2-digit' });
@@ -111,7 +119,7 @@ document.querySelectorAll<HTMLElement>('.ticker').forEach((t) => {
   const load = async () => {
     try {
       const r = await fetch('/live.json');
-      if (r.ok) news = await r.json();
+      if (r.ok) news = { ...news, ...(await r.json()) };
     } catch {} // the rest of the banner carries on without it
   };
   go();

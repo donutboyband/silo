@@ -1,8 +1,8 @@
 # silo
 
 Static Astro site for decamp.fm, served by Cloudflare Workers as an
-Worker with one small endpoint: `/live.json` (`src/live/`), the scores, stocks and
-weather in the banner. Build output in `dist/` is uploaded as-is.
+Worker with one small endpoint: `/live.json` (`src/live/`), the scores, stocks,
+L trains and weather in the banner. Build output in `dist/` is uploaded as-is.
 
 ## Setup
 
