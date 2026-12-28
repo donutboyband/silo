@@ -39,7 +39,7 @@ export interface Tip {
   r?: number;
   buds?: { x: number; y: number; r: number; place?: number }[];
   /** the area it opens into, off to its left: where the US map's own corner
-   * would be, its scale, and the area's box on it */
+   * would be, its scale, and the box its picture covers */
   map?: { name: string; x: number; y: number; s: number; box: { x: number; y: number; w: number; h: number }; land: string };
   x: number;
   y: number;
@@ -594,10 +594,10 @@ export function grow(
       const step = Math.min(44, 150 / list.length);
       if (map) {
         // its orb out over the lake, and the land to the left of it
-        const { land, box: area, at: spot } = closeUp(map);
+        const { land, box: area, view, at: spot } = closeUp(map);
         const s = (tip.r * (layout.h > layout.w ? 9.5 : 12.5)) / area.h;
         const [x, y] = [tip.r * -0.75 - (area.x + area.w) * s, -(area.y + area.h * 0.2) * s];
-        tip.map = { name: map, x: r1(x), y: r1(y), s, box: area, land };
+        tip.map = { name: map, x: r1(x), y: r1(y), s, box: view, land };
         tip.buds = list.map((e, i) => {
           const c = spot(e.at!);
           const q = { x: x + c[0] * s, y: y + c[1] * s };

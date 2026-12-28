@@ -456,6 +456,7 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
     return (
       <g class="area" transform={`translate(${Math.round((t.x + m.x) * 10) / 10} ${Math.round((t.y + m.y) * 10) / 10}) scale(${m.s.toFixed(4)})`} data-node={n.key} data-name={t.name} data-area={m.name} data-box={[m.box.x, m.box.y, m.box.w, m.box.h].join(' ')}>
         <path d={m.land} />
+        <ellipse cx={m.box.x + m.box.w / 2} cy={m.box.y + m.box.h / 2} rx={m.box.w * 0.42} ry={m.box.h * 0.42} />
       </g>
     );
   }))}

@@ -15,6 +15,8 @@ interface Dot {
   ground: string;
   size: number; // share of the space between dots
   light: number;
+  /** how much of it there is: less and less towards the edge of a closer look */
+  here: number;
 }
 
 /** the piece of the map the pictures cover, how many pixels to a map unit to
@@ -54,6 +56,9 @@ function measure(day: HTMLImageElement, night: HTMLImageElement, land: Path2D, o
   const n = cell * of.fine;
   for (let y = 0; y + n <= h; y += n)
     for (let x = 0; x + n <= w; x += n) {
+      // close in, the land has no edge of its own: it thins out to nothing
+      const here = of.close ? 1 - smooth(0.36, 1.06, Math.hypot((2 * (x + n / 2)) / w - 1, (2 * (y + n / 2)) / h - 1)) : 1;
+      if (here < 0.03) continue;
       let on = 0, r = 0, g = 0, b = 0, lit = 0, top = 0;
       for (let j = 0; j < n; j++)
         for (let i = 0; i < n; i++) {
@@ -81,6 +86,7 @@ function measure(day: HTMLImageElement, night: HTMLImageElement, land: Path2D, o
         ground: `rgb(${rich.join(' ')})`,
         size: (0.36 + 0.58 * smooth(0.25, 0.72, dark)) * (0.65 + 0.35 * share),
         light: of.close ? 0.92 * (lit / on) ** 0.75 : clamp(0.86 * (lit / on) ** 0.8 + 0.26 * top - 0.17),
+        here,
       });
     }
   return out;
@@ -104,7 +110,8 @@ export function usDots(day: HTMLImageElement, night: HTMLImageElement, land: Pat
     const round = (g: CanvasRenderingContext2D, x: number, y: number, r: number) => (g.beginPath(), g.arc(x, y, r, 0, Math.PI * 2), g.fill());
     for (const d of grids.get(cell)!) {
       a.g.fillStyle = d.ground;
-      round(a.g, d.x, d.y, (d.size * cell) / 2);
+      a.g.globalAlpha = b.g.globalAlpha = d.here;
+      round(a.g, d.x, d.y, (d.size * cell * (0.4 + 0.6 * d.here)) / 2);
       if (d.light < 0.05) continue;
       // amber where it's faint, near white in the middle of a city
       const t = smooth(0.2, 0.9, d.light);
@@ -118,7 +125,7 @@ export function usDots(day: HTMLImageElement, night: HTMLImageElement, land: Pat
         round(b.g, d.x, d.y, R);
       }
       b.g.fillStyle = `rgb(${lamp})`;
-      round(b.g, d.x, d.y, (cell / 2) * (of.close ? 0.14 + 0.76 * d.light : 0.3 + 0.68 * d.light));
+      round(b.g, d.x, d.y, (cell / 2) * (0.4 + 0.6 * d.here) * (of.close ? 0.14 + 0.76 * d.light : 0.3 + 0.68 * d.light));
     }
     made = { scale, cell, day: a.c, night: b.c };
   };

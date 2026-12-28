@@ -1,7 +1,7 @@
 // The areas a project can open into on the map, by county (FIPS codes), at the
 // US map's own scale. (Shared with scripts/area-photos.mjs.)
 import { geoAlbersUsa, geoPath } from 'd3-geo';
-import { merge } from 'topojson-client';
+import { feature, merge } from 'topojson-client';
 
 /** The atlas is already projected with this projection; cities use it too. */
 export const albers = geoAlbersUsa().scale(1300).translate([487.5, 305]);
@@ -11,9 +11,13 @@ export const areas = {
   Chicagoland: ['17031', '17043', '17089', '17093', '17097', '17111', '17197'],
 };
 
+/** How far the land runs on past the area, fading out as it goes (map units). */
+const PAST = { left: 9, right: 6, top: 5, bottom: 5 };
+
 type Point = [number, number];
 
-/** Its shape, and the box round it that its pictures cover. `counties`: us-atlas's counties-albers-10m.
+/** The box round it, and the land in the wider box (`view`) that its pictures
+ * cover: every county that reaches into it, so the only edge is the lakeshore. `counties`: us-atlas's counties-albers-10m.
  * The US map leans away from its middle, so this is turned until north is straight up:
  * `at` says where a [latitude, longitude] is on it, `back` where a point on it is on the US map. */
 export function areaMap(name: string, counties: any) {
@@ -28,12 +32,20 @@ export function areaMap(name: string, counties: any) {
     const [c, d, dx, dy] = [Math.cos(by), Math.sin(by), x - mid[0], y - mid[1]];
     return [mid[0] + dx * c - dy * d, mid[1] + dx * d + dy * c];
   };
-  shape.coordinates = shape.coordinates.map((p) => p.map((ring) => ring.map((q) => turn(q as Point, -lean))));
-  const [[l, t], [r, b]] = geoPath().bounds(shape);
+  const upright = (s: typeof shape) => ((s.coordinates = s.coordinates.map((p) => p.map((ring) => ring.map((q) => turn(q as Point, -lean))))), s);
+  const [[l, t], [r, b]] = geoPath().bounds(upright(shape));
   const [x, y] = [Math.floor(l) - 1, Math.floor(t) - 1];
+  const box = { x, y, w: Math.ceil(r) + 1 - x, h: Math.ceil(b) + 1 - y };
+  const view = { x: x - PAST.left, y: y - PAST.top, w: box.w + PAST.left + PAST.right, h: box.h + PAST.top + PAST.bottom };
+  // (a little over, as the box is turned against the counties)
+  const near = counties.objects.counties.geometries.filter((g: any) => {
+    const [[x0, y0], [x1, y1]] = geoPath().bounds(feature(counties, g));
+    return x1 > view.x - 4 && x0 < view.x + view.w + 4 && y1 > view.y - 4 && y0 < view.y + view.h + 4;
+  });
   return {
-    land: geoPath().digits(3)(shape)!,
-    box: { x, y, w: Math.ceil(r) + 1 - x, h: Math.ceil(b) + 1 - y },
+    land: geoPath().digits(2)(upright(merge(counties, near)))!,
+    box,
+    view,
     lean,
     at: ([lat, lon]: Point) => turn(albers([lon, lat])!, -lean),
     back: (p: Point) => turn(p, lean),

@@ -237,6 +237,7 @@ export function sunMap(root: HTMLElement) {
     };
     load();
     if (!ready()) {
+      if (of.close) return false; // (it'd have hard edges)
       g.clip(land);
       wash(g, false);
       return false;

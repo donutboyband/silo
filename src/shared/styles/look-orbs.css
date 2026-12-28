@@ -265,7 +265,7 @@ html[data-look='orbs'] body .myc .area {
   fill: transparent;
   pointer-events: none;
 }
-html[data-look='orbs'] body .myc .area.on {
+html[data-look='orbs'] body .myc .area.on ellipse {
   pointer-events: auto;
 }
 /* one of them open: everything else steps out of the way */

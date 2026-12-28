@@ -287,7 +287,8 @@ export function initMycelium(root: HTMLElement) {
     const area = areaOf(svg, key, name);
     if (area) {
       const [move, scale] = [0, 1].map((i) => area.transform.baseVal.getItem(i).matrix);
-      const [bx, by, , bh] = area.dataset.box!.split(' ').map(Number);
+      const [x0, y0, w0, h0] = area.dataset.box!.split(' ').map(Number);
+      const [bx, by, bh] = [x0 + w0 * 0.12, y0 + h0 * 0.09, h0 * 0.82]; // (its edges have faded to next to nothing)
       const R = tip.querySelector<SVGCircleElement>('.orb:not(.bud, .halo)')!.r.baseVal.value * 1.1;
       const [l, r] = [move.e + bx * scale.a, at.e + R];
       const [t, b] = [Math.min(at.f - R, move.f + by * scale.a), move.f + (by + bh) * scale.a];

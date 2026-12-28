@@ -9,7 +9,7 @@ import sharp from 'sharp';
 import { areaMap } from '../src/features/mycelium/lib/areas.ts';
 
 const name = process.argv[2] ?? 'Chicagoland';
-const { box, lean, back } = areaMap(name, JSON.parse(readFileSync('node_modules/us-atlas/counties-albers-10m.json', 'utf8')));
+const { view: box, lean, back } = areaMap(name, JSON.parse(readFileSync('node_modules/us-atlas/counties-albers-10m.json', 'utf8')));
 const dir = 'src/features/mycelium/assets/';
 const [FROM, TO] = [4, 8];
 const [width, height] = [box.w * TO, box.h * TO];
