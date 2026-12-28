@@ -189,7 +189,9 @@ export function threads(root: HTMLElement) {
         ? { x: (o.out.x - s.out.x) * o.e, y: (o.out.y - s.out.y) * o.e }
         : ringAt(0, o.place, Number(net.svg.querySelector<SVGGElement>('.rings')!.dataset.r), o.e, clock);
       o.off = { x: at.x + rel.x, y: at.y + rel.y };
-      parted.set(`${o.silo}/${o.name}`, { x: rel.x * m.a, y: rel.y * m.d, r: o.bud.r.baseVal.value * m.a * (0.3 + 0.7 * o.e) });
+      // (its petals are still in its orb until then, and leave as it comes up)
+      const gone = o.past === undefined ? 1 : o.e;
+      parted.set(`${o.silo}/${o.name}`, { x: rel.x * gone * m.a, y: rel.y * gone * m.d, r: o.bud.r.baseVal.value * m.a * (0.3 + 0.7 * o.e) });
       if (o.p > 0) buds.push({ el: o.bud, x: (o.home.x + o.off.x) * m.a + m.e, y: (o.home.y + o.off.y) * m.d + m.f, r: o.bud.r.baseVal.value * m.a, grown: o.e });
     }
     for (const l of net.list) {
