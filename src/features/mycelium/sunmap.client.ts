@@ -109,8 +109,11 @@ export function sunMap(root: HTMLElement) {
   });
   const land = new Path2D(document.querySelector('#usmap path')!.getAttribute('d')!);
   // NASA's pictures (scripts/us-photos.mjs), night then day, for the dots to be
-  // made from. Fetched on the first visit, or in a quiet moment.
+  // made from. They're half a megabyte each, so they're fetched in a quiet moment
+  // once they're past the way in, or when the map's first drawn.
   const srcs = document.querySelector<SVGGElement>('#usmap')!.dataset.photos!.split('|');
+  const quiet = (does: () => void) => void (window.requestIdleCallback ?? setTimeout)(does);
+  const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData; // (only if they go there)
   /** some land to draw: its shape, its pictures, its dots */
   const ground = (land: Path2D, srcs: string[], of: Piece) => {
     const [night, day] = [new Image(), new Image()];
@@ -119,7 +122,7 @@ export function sunMap(root: HTMLElement) {
       night.src = srcs[0];
       day.src = srcs[1];
     };
-    (window.requestIdleCallback ?? setTimeout)(load);
+    if (!saving) root.classList.contains('intro') ? root.addEventListener('myc-in', () => quiet(load), { once: true }) : quiet(load);
     const ready = () => [night, day].every((i) => i.complete && i.naturalWidth > 0);
     return { land, of, load, ready, dots: usDots(day, night, land, of) };
   };
