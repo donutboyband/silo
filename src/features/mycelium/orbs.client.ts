@@ -14,6 +14,7 @@ import { LEFT, pictureIn, skylines } from './skylines.client';
 import { daylight, skyAt } from './sky';
 import { rings } from './rings.client';
 import { dots } from '@shared/lib/dotmatrix';
+import { pace } from './pace.client';
 import { type Kid, smalls } from './smalls.client';
 import { sunMap } from './sunmap.client';
 import { threads } from './threads.client';
@@ -690,10 +691,12 @@ export function initOrbs(root: HTMLElement) {
     const dpr = Math.min(2, devicePixelRatio);
 
     jump += dt;
+  const due = pace(root);
     let nth = 0;
     state.forEach((s, key) => {
       const since = jump - 0.13 * nth++;
       const kick = since > 0 && since < 1.6 ? Math.abs(Math.sin(since * 5.9)) * (1 - since / 1.6) * 1.3 : 0;
+    if (!due(now, !!playing)) return;
       const to = Math.max(kick, playing?.key === key ? playing.level() : 0);
       s.loud = still ? 0 : s.loud + (to - s.loud) * Math.min(1, dt * (to > s.loud ? 14 : 3.5));
       if (!still) s.flow += dt * (0.11 + s.loud * 0.9);
@@ -1013,7 +1016,6 @@ export function initOrbs(root: HTMLElement) {
       if (p.panel.hidden) continue;
       const w = Math.round(p.el.clientWidth * dpr), h = Math.round(p.el.clientHeight * dpr);
       if (!w || !h) continue;
-      fit(p.el, w, h);
       const at = p.el.getBoundingClientRect();
       const s = state.get(p.key)!;
       const tall = h > w;
@@ -1040,13 +1042,15 @@ export function initOrbs(root: HTMLElement) {
         else show(disc, w, listed.map((l, i) => small(l.key, w * (i % 2 ? 0.735 : 0.265), w * (i < 2 ? 0.265 : 0.735), w * 0.25)), w * 0.012);
         if (!list.hidden)
           for (const l of listed) {
+      if (at.bottom < 0 || at.top > innerHeight) continue; // (scrolled past, on a phone)
+      fit(p.el, w, h);
             const w = Math.round(l.el.clientWidth * dpr);
             if (w) show(l, w, [small(l.key, w / 2, w / 2, w / 2 - 1)]);
           }
       }
     }
     brush.done();
-    root.classList.add('orbs');
+    if (!root.classList.contains('orbs')) root.classList.add('orbs'); // (pace.client.ts watches it)
   };
   requestAnimationFrame(frame);
 }
