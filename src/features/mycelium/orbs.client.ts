@@ -215,8 +215,15 @@ interface Ball {
 
 /** How to paint them: `grain` its size; `much` how much goes on inside; `liquid`
  * how far they run together; `over` moves the picture inside over; `corner` where
- * this lot's top left is in the window (without it there's no sun). */
-type How = [grain: number, much?: number, liquid?: number, over?: [number, number], corner?: [number, number]];
+ * this lot's top left is in the window (without it there's no sun); `crop` the
+ * only part of it there's anything in. */
+type How = [grain: number, much?: number, liquid?: number, over?: [number, number], corner?: [number, number], crop?: Box];
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 /** Where on the painter's canvas something was painted. */
 interface Spot {
@@ -290,7 +297,7 @@ function painter() {
   );
 
   // ---- the tray: rows of what's been painted, top to bottom
-  const MAX = 4096, STEP = 256;
+  const MAX = 4096, STEP = 128;
   let copies: (() => void)[] = [];
   let x = 0, y = 0, row = 0; // where the next one goes, and how tall this row is
   let need = { w: 0, h: 0 }; // the room this frame took
@@ -337,12 +344,12 @@ function painter() {
     light: (to: typeof day) => (day = to),
     /** once a frame: keeps the pictures moving */
     tick: (t: number) => sky?.tick((now = t)),
-    paint(balls: Ball[], w: number, h: number, ...[grain, much = 1, liquid = 0.6, over = [0, 0], corner]: How): Spot {
-      const at = place(w, h);
-      const foot = canvas.height - at.y - h;
-      gl.viewport(at.x, foot, w, h);
-      gl.scissor(at.x, foot, w, h);
-      gl.uniform2f(origin, at.x, foot);
+    paint(balls: Ball[], w: number, h: number, ...[grain, much = 1, liquid = 0.6, over = [0, 0], corner, crop = { x: 0, y: 0, w, h }]: How): Spot {
+      const at = place(crop.w, crop.h);
+      const foot = canvas.height - at.y - crop.h;
+      gl.viewport(at.x, foot, crop.w, crop.h);
+      gl.scissor(at.x, foot, crop.w, crop.h);
+      gl.uniform2f(origin, at.x - crop.x, foot - (h - crop.y - crop.h));
       gl.enable(gl.SCISSOR_TEST);
       put.orb.fill(-1e5); // spare places: nowhere near
       put.is.fill(0);
@@ -680,6 +687,7 @@ export function initOrbs(root: HTMLElement) {
     n.addEventListener('blur', () => point(''));
     n.addEventListener('click', () => point(''));
   });
+  const due = pace(root);
   let last = performance.now();
   const frame = (now: number) => {
     requestAnimationFrame(frame);
@@ -688,6 +696,7 @@ export function initOrbs(root: HTMLElement) {
       root.classList.remove('orbs');
       return startAgain();
     }
+    if (!due(now, !!playing)) return;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const still = reduce.matches;
@@ -696,12 +705,10 @@ export function initOrbs(root: HTMLElement) {
     const dpr = Math.min(2, devicePixelRatio);
 
     jump += dt;
-  const due = pace(root);
     let nth = 0;
     state.forEach((s, key) => {
       const since = jump - 0.13 * nth++;
       const kick = since > 0 && since < 1.6 ? Math.abs(Math.sin(since * 5.9)) * (1 - since / 1.6) * 1.3 : 0;
-    if (!due(now, !!playing)) return;
       const to = Math.max(kick, playing?.key === key ? playing.level() : 0);
       s.loud = still ? 0 : s.loud + (to - s.loud) * Math.min(1, dt * (to > s.loud ? 14 : 3.5));
       if (!still) s.flow += dt * (0.11 + s.loud * 0.9);
@@ -967,7 +974,20 @@ export function initOrbs(root: HTMLElement) {
     if (fused.length) {
       const view = Math.min(H, Math.ceil(innerHeight * dpr));
       const r = Math.max(...fused.map((b) => b.r));
-      stamp(map.g, 1, 0, 0, W, view, fused, dpr * 0.8, 1, r * 0.055 * (1 - apart) + 0.6, [0, 0], [0, drop]);
+      const goo = r * 0.055 * (1 - apart) + 0.6;
+      // just the part of the window they're in, and as far as the liquid reaches
+      const reach = goo * 1.5 + 3;
+      const [left, right] = [Math.min(...fused.map((b) => b.x - b.r)), Math.max(...fused.map((b) => b.x + b.r))];
+      const [top, foot] = [Math.min(...fused.map((b) => b.y - b.r)), Math.max(...fused.map((b) => b.y + b.r))];
+      const x = Math.max(0, Math.floor(left - reach)), y = Math.max(0, Math.floor(top - reach));
+      const crop = { x, y, w: Math.min(W, Math.ceil(right + reach)) - x, h: Math.min(view, Math.ceil(foot + reach)) - y };
+      if (crop.w > 0 && crop.h > 0) {
+        const at = brush.paint(fused, W, view, dpr * 0.8, 1, goo, [0, 0], [0, drop], crop);
+        brush.then(() => {
+          map.g.globalAlpha = 1;
+          map.g.drawImage(brush.canvas, at.x, at.y, crop.w, crop.h, crop.x, crop.y, crop.w, crop.h);
+        });
+      }
     }
 
     // the glass: it takes on a little of the open silo's colour
@@ -1022,6 +1042,8 @@ export function initOrbs(root: HTMLElement) {
       const w = Math.round(p.el.clientWidth * dpr), h = Math.round(p.el.clientHeight * dpr);
       if (!w || !h) continue;
       const at = p.el.getBoundingClientRect();
+      if (at.bottom < 0 || at.top > innerHeight) continue; // (scrolled past, on a phone)
+      fit(p.el, w, h);
       const s = state.get(p.key)!;
       const tall = h > w;
       const r = tall ? Math.max(h * 0.62, w * 1.6) : w * 0.72;
@@ -1047,8 +1069,6 @@ export function initOrbs(root: HTMLElement) {
         else show(disc, w, listed.map((l, i) => small(l.key, w * (i % 2 ? 0.735 : 0.265), w * (i < 2 ? 0.265 : 0.735), w * 0.25)), w * 0.012);
         if (!list.hidden)
           for (const l of listed) {
-      if (at.bottom < 0 || at.top > innerHeight) continue; // (scrolled past, on a phone)
-      fit(p.el, w, h);
             const w = Math.round(l.el.clientWidth * dpr);
             if (w) show(l, w, [small(l.key, w / 2, w / 2, w / 2 - 1)]);
           }
