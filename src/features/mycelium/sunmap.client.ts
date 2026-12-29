@@ -117,14 +117,17 @@ export function sunMap(root: HTMLElement) {
   /** some land to draw: its shape, its pictures, its dots */
   const ground = (land: Path2D, srcs: string[], of: Piece) => {
     const [night, day] = [new Image(), new Image()];
+    const dots = usDots(day, night, land, of);
     const load = () => {
       if (night.src) return;
+      // (the whole country's a lot to measure, so that's done before it's opened)
+      if (of === WHOLE) Promise.all([night, day].map((i) => new Promise((ok, no) => ((i.onload = ok), (i.onerror = no))))).then(() => quiet(() => dots.ahead(innerWidth / of.w).catch(() => {})), () => {});
       night.src = srcs[0];
       day.src = srcs[1];
     };
     if (!saving) root.classList.contains('intro') ? root.addEventListener('myc-in', () => quiet(load), { once: true }) : quiet(load);
     const ready = () => [night, day].every((i) => i.complete && i.naturalWidth > 0);
-    return { land, of, load, ready, dots: usDots(day, night, land, of) };
+    return { land, of, load, ready, dots };
   };
   const whole = ground(land, srcs, WHOLE);
   // The area Studios opens into: a closer look at the same map.

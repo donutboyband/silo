@@ -31,7 +31,8 @@ export interface Piece {
 }
 export const WHOLE: Piece = { x: 0, y: 0, w: W, h: H, fine: 2, cell: (s) => (s < 0.5 ? 10 : 5) };
 
-function measure(day: HTMLImageElement, night: HTMLImageElement, land: Path2D, of: Piece, cell: number): Dot[] {
+type Picture = HTMLImageElement | ImageBitmap;
+function measure(day: Picture, night: Picture, land: Path2D, of: Piece, cell: number): Dot[] {
   const [w, h] = [of.w * of.fine, of.h * of.fine];
   const read = (draw: (g: CanvasRenderingContext2D) => void) => {
     const c = document.createElement('canvas');
@@ -130,11 +131,23 @@ export function usDots(day: HTMLImageElement, night: HTMLImageElement, land: Pat
     made = { scale, cell, day: a.c, night: b.c };
   };
 
+  /** Measures the dots before they're wanted: reading the pictures means unpacking
+   * them, long enough to stop everything on a phone. Here the browser unpacks them
+   * off to one side. If it can't, they're measured as the map's first drawn. */
+  const ahead = async (scale: number) => {
+    const cell = of.cell(scale);
+    // (from the file, not the <img>, or it's done on the page's own time after all)
+    const pics = await Promise.all([day, night].map(async (i) => createImageBitmap(await (await fetch(i.src)).blob())));
+    if (!grids.has(cell)) grids.set(cell, measure(pics[0], pics[1], land, of, cell));
+    pics.forEach((p) => p.close());
+  };
+
   /** the two sheets of dots for a map drawn at `scale` pixels to a unit. While
    * the map's zooming the last ones are stretched; new ones follow once it's still. */
-  return (scale: number, dpr: number) => {
+  const sheets = (scale: number, dpr: number) => {
     if (Math.abs(scale - asked) > 0.004) (asked = scale), (since = performance.now());
     if (!made || (Math.abs(made.scale - scale) > 0.004 && performance.now() - since > 160)) draw(scale, of.cell(scale / dpr));
     return made!;
   };
+  return Object.assign(sheets, { ahead });
 }
