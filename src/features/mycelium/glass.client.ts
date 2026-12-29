@@ -104,6 +104,8 @@ uniform float t;
 uniform vec4 tint;     // the open silo's colour, and how much of it
 uniform vec4 names[6]; // what's written on the page: middle, half its size
 uniform vec3 trail[16]; // the way in: where the pointer's been (pixels), and how lately
+uniform float teased;  // has it been anywhere lately? 1 or 0
+uniform float lined;   // are there any lines? 1 or 0
 float bump(vec2 p) {
   vec2 i = floor(p), f = p - i;
   f = f * f * (3.0 - 2.0 * f);
@@ -203,8 +205,10 @@ void main() {
   col = col * (1.0 - u.a) + u.rgb;
   col += (h.x - 0.5) * mix(0.055, 0.04, dark);
   // the lines, right up against it
-  vec4 v = tether(p);
-  col = mix(col, v.rgb, v.a);
+  if (lined > 0.5) {
+    vec4 v = tether(p);
+    col = mix(col, v.rgb, v.a);
+  }
   // spreading over the black, ragged with frost at its edge
   vec2 away = max(from.xy, size - from.xy);
   float d = length(px - from.xy) / length(away);
@@ -212,7 +216,7 @@ void main() {
   if (from.z >= 1.0) m = 1.0;
   // matte: a soft black with a bit of tooth to it, never pure
   vec3 black = vec3(0.066, 0.065, 0.068) + (h.z - 0.5) * 0.02;
-  if (m < 1.0) black += tease(p);
+  if (m < 1.0 && teased > 0.5) black += tease(p);
   gl_FragColor = vec4(mix(black, col, m), 1);
 }`;
 
@@ -234,7 +238,8 @@ export interface Strand {
 /** `wide`: how far a line strays each side (pixels), and at most as a share of its length */
 const LINES = { wide: 15, share: 0.07 };
 
-const SMALL = 1; // `under`'s size against the page
+/** `under`'s size against the page: it's all soft light, so half looks the same */
+const SMALL = 0.5;
 
 export function glass() {
   const canvas = document.createElement('canvas');
@@ -274,7 +279,7 @@ export function glass() {
     gl.texParameteri(gl.TEXTURE_2D, k, v);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  const u = Object.fromEntries(['size', 'dpr', 'from', 't', 'tint', 'top', 'mid', 'low', 'sun', 'at', 'dark', 'disc', 'trail', 'names', 'fine'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+  const u = Object.fromEntries(['size', 'dpr', 'from', 't', 'tint', 'top', 'mid', 'low', 'sun', 'at', 'dark', 'disc', 'trail', 'names', 'fine', 'teased', 'lined'].map((n) => [n, gl.getUniformLocation(prog, n)]));
 
   // ---- the lines, on a sheet of their own
   const comb = gl.createProgram()!;
@@ -307,9 +312,18 @@ export function glass() {
       [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
     ])
       gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); // (until there are lines)
     return { unit, tex, frame: gl.createFramebuffer() };
   });
   gl.activeTexture(gl.TEXTURE0);
+  /** set up to draw the glass itself, not the lines */
+  const ready = () => {
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, cover);
+    gl.enableVertexAttribArray(p);
+    gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+  };
+  ready(); // (there may never be any lines)
   let bw = 0, bh = 0;
   const most = gl.getExtension('EXT_blend_minmax');
   const combOut = (W: number, H: number, w: number, ht: number, list: Strand[], roof: number, time: number, fine: number) => {
@@ -364,10 +378,7 @@ export function glass() {
       gl.bindTexture(gl.TEXTURE_2D, tex);
     }
     gl.activeTexture(gl.TEXTURE0);
-    gl.useProgram(prog);
-    gl.bindBuffer(gl.ARRAY_BUFFER, cover);
-    gl.enableVertexAttribArray(p);
-    gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
+    ready();
   };
 
   // where the pointer's been, newest first, for the black on the way in
@@ -436,7 +447,9 @@ export function glass() {
       if (canvas.width !== W) canvas.width = W;
       if (canvas.height !== H) canvas.height = H;
       const fine = Math.min(1, Math.max(0.68, w / 760));
-      combOut(Math.ceil(w / 2), Math.ceil(h / 2), w, h, o.strands, o.roof, o.t, fine); // (soft, so half size will do)
+      // (they're off but for the working tools: nothing to draw, and nothing to look up)
+      gl.uniform1f(u.lined, o.strands.length ? 1 : 0);
+      if (o.strands.length) combOut(Math.ceil(w / 2), Math.ceil(h / 2), w, h, o.strands, o.roof, o.t, fine); // (soft, so half size will do)
       gl.viewport(0, 0, W, H);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
       gl.uniform2f(u.size, W, H);
@@ -449,6 +462,7 @@ export function glass() {
         trail.fill(0);
         been.forEach((b, i) => trail.set([b.x, h - b.y, Math.max(0, 1 - (now - b.at) / 1500) ** 1.5], i * 3));
         gl.uniform3fv(u.trail, trail);
+        gl.uniform1f(u.teased, trail.some((v, i) => i % 3 === 2 && v >= 0.02) ? 1 : 0);
       }
       written.fill(-9999);
       o.names.slice(0, 6).forEach((b, i) => written.set([b.x + b.width / 2, h - b.y - b.height / 2, b.width / 2, b.height / 2], i * 4));
