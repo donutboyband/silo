@@ -1,6 +1,7 @@
 // silo on Cloudflare Workers: the static Astro build in dist/, plus one small
 // endpoint, /live.json, for the banner (src/live/worker.ts).
-// Deploy with `mise run deploy` (builds, then `wrangler deploy`).
+// Deployed by Workers Builds on every push to main: build `npm run build`, deploy
+// `npx wrangler deploy`. By hand: `mise run deploy`.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "silo", // must match the Worker's name in the Cloudflare dashboard
@@ -17,10 +18,9 @@
   "routes": [
     { "pattern": "decamp.fm", "custom_domain": true },
     { "pattern": "www.decamp.fm", "custom_domain": true },
-    { "pattern": "silo.decamp.fm", "custom_domain": true },
   ],
-  // decamp.fm is the main address. silo.decamp.fm stays: silorecording.com and
-  // its www 301 there from the decamp-redirects Worker.
+  // decamp.fm is the main address. silo.decamp.fm, silorecording.com and its www
+  // 301 here from the decamp-redirects Worker, which owns those hostnames.
   // These are the only public addresses: no <name>.<account>.workers.dev copy,
   // and no per-version preview URLs
   "workers_dev": false,
