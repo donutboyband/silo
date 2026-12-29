@@ -5,6 +5,7 @@
 import type { BannerItem } from '@shared/content/catalog';
 import type { Live } from '../../live/live';
 import { find, type EggId } from '@shared/lib/eggs';
+import { icons, type Icon } from '@shared/lib/dot-icons';
 import { draw, PX, ROWS, SEP } from './board';
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -25,53 +26,55 @@ const summer = (now: Date) => {
   return Math.round((next.getTime() - today.getTime()) / DAY);
 };
 
-function lines(item: BannerItem): { text: string; url?: string; egg?: EggId }[] {
+function lines(item: BannerItem): { text: string; url?: string; egg?: EggId; icon?: Icon }[] {
   if ('text' in item) return [item];
   const now = new Date();
-  const say = (...text: string[]) => text.map((t) => ({ text: t }));
+  const say = (icon: Icon | undefined, ...text: string[]) => text.map((t) => ({ text: t, icon }));
   switch (item.live) {
     case 'games':
-      return say(...news.games);
+      return news.games;
     case 'stocks': {
       const [first, ...rest] = news.stocks;
-      return first ? say(first, ...(rest.length ? [rest[Math.floor(pick * rest.length)]] : [])) : [];
+      const two = first ? [first, ...(rest.length ? [rest[Math.floor(pick * rest.length)]] : [])] : [];
+      return two.flatMap((t) => say(t.split(' ')[0] in icons ? (t.split(' ')[0] as Icon) : undefined, t));
     }
     // two of them, never on the same line
     case 'train':
     case 'another-train': {
       const all = news.trains;
       const i = Math.floor(pick * all.length);
-      if (item.live === 'train') return all.length ? say(all[i]) : [];
-      return all.length > 1 ? say(all[(i + (all.length >> 1)) % all.length]) : [];
+      if (item.live === 'train') return all.length ? say('train', all[i]) : [];
+      return all.length > 1 ? say('train', all[(i + (all.length >> 1)) % all.length]) : [];
     }
     case 'kalamazoo': {
       const time = now.toLocaleTimeString('en-US', { timeZone: 'America/Detroit', hour: 'numeric', minute: '2-digit' });
-      return say(`Kalamazoo · ${time}${news.degrees === undefined ? '' : ` · ${news.degrees}°`}`);
+      return say('thermometer', `Kalamazoo · ${time}${news.degrees === undefined ? '' : ` · ${news.degrees}°`}`);
     }
     case 'moon':
-      return [{ text: `The moon is ${Math.round(moon(now) * 100)}% full`, egg: 'moon' }];
+      return [{ text: `The moon is ${Math.round(moon(now) * 100)}% full`, egg: 'moon', icon: 'moon' }];
     case 'summer': {
       const n = summer(now);
-      return say(n ? `${n} day${n === 1 ? '' : 's'} until summer` : 'First day of summer');
+      return say('sun', n ? `${n} day${n === 1 ? '' : 's'} until summer` : 'First day of summer');
     }
   }
 }
 
 const NS = 'http://www.w3.org/2000/svg';
-function board(text: string) {
-  const { d, cols } = draw(text);
+function board(text: string, icon?: Icon) {
+  const { d, marks, cols } = draw(text, icon);
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('class', text === SEP ? 'sep' : 'msg');
   svg.setAttribute('width', String(cols * PX));
   svg.setAttribute('height', String(ROWS * PX));
   svg.setAttribute('viewBox', `0 0 ${cols} ${ROWS}`);
   svg.setAttribute('aria-hidden', 'true');
-  for (const halo of [true, false]) {
-    const p = document.createElementNS(NS, 'path');
-    if (halo) p.setAttribute('class', 'halo');
-    p.setAttribute('d', d);
-    svg.append(p);
-  }
+  for (const { d: dots, ink } of [{ d, ink: '' }, ...marks])
+    for (const halo of ['halo ', '']) {
+      const p = document.createElementNS(NS, 'path');
+      if (halo + ink) p.setAttribute('class', (halo + ink).trim());
+      p.setAttribute('d', dots);
+      svg.append(p);
+    }
   return { svg, cols };
 }
 
@@ -87,7 +90,7 @@ document.querySelectorAll<HTMLElement>('.ticker').forEach((t) => {
     const all = items.flatMap(lines);
     groups.forEach((g, again) => {
       g.replaceChildren(
-        ...all.flatMap(({ text, url, egg }) => {
+        ...all.flatMap(({ text, url, egg, icon }) => {
           const line = document.createElement(url ? 'a' : 'span');
           line.className = 'line';
           if (url) line.setAttribute('href', url);
@@ -96,7 +99,7 @@ document.querySelectorAll<HTMLElement>('.ticker').forEach((t) => {
           const said = document.createElement('span');
           said.className = 'sr';
           said.textContent = text;
-          const [a, b] = [board(text), board(SEP)];
+          const [a, b] = [board(text, icon), board(SEP)];
           line.append(said, a.svg);
           if (!again) cols += a.cols + b.cols;
           return [line, b.svg];

@@ -1,3 +1,4 @@
+import type { Icon } from '@shared/lib/dot-icons';
 import type { EggId } from '../lib/eggs';
 export const label = {
   /** The main name: the big title, page titles, About. */
@@ -16,8 +17,8 @@ export const about = {
     'No silo is the home base. Each one stands on its own, and together they make Decamp.',
   ],
   team: [
-    { name: 'Casey Bruce', role: 'Role TBD', bio: 'A line or two about Casey goes here.' },
-    { name: 'Name TBD', role: 'Role TBD', bio: 'A line or two about the second founder goes here.' },
+    { name: 'Casey Bruce', url: '' },
+    { name: 'Chase Durrett', url: '' },
   ],
 };
 
@@ -138,8 +139,8 @@ export const pillars: Pillar[] = [
         url: `mailto:${label.contact}?subject=Studio`,
         map: 'Chicagoland',
         list: [
-          { name: 'Silo Studios', place: 'Woodstock', at: [42.3147, -88.4487], labelSide: 'right' },
-          { name: 'Ivy Studios', place: 'Chicago', at: [41.8781, -87.6298], labelSide: 'right', soon: true },
+          { name: 'Silo Studio', place: 'Woodstock', at: [42.3147, -88.4487], labelSide: 'right' },
+          { name: 'Chicago Studio', at: [41.8781, -87.6298], labelSide: 'right', soon: true },
         ],
       },
       {
@@ -157,7 +158,7 @@ export const pillars: Pillar[] = [
       },
       {
         no: '3',
-        name: 'The Label',
+        name: 'Label',
         links: ['Willow'],
         desc: 'Our record label.',
         url: `mailto:${label.contact}?subject=Label`,
@@ -187,7 +188,7 @@ export const pillars: Pillar[] = [
         ],
       },
     ],
-    desc: 'Decamp is a traveling music collective. Twice a year, a small group of musicians, an engineer, a producer, and a creative director packs up and goes to a place chosen for its culture, its music history, its energy. We rent a house, set up a mobile studio, and spend a week writing and recording a four-song EP.\n\nEach issue features the music-making process from start to finish alongside an in-depth look at the music culture of the city: the people, the places, and the history that define it. The result is two things released together: a limited-run vinyl record and a print zine.',
+    desc: 'Decamp is a traveling music collective. Twice a year, we immerse ourselves in a city with a rich musical culture and make music shaped by the place. Each trip is released as an EP and a magazine that documents the experience.',
     items: [
       {
         no: '0.1',
@@ -224,7 +225,7 @@ export const pillars: Pillar[] = [
   {
     name: 'Platforms',
     key: 'creators',
-    desc: 'Software and tools to help artists create their best music.',
+    desc: 'Software and tools to help artists create their best music, with song credits as the currency.',
     items: [
       {
         no: '1',
@@ -278,30 +279,31 @@ export const pillars: Pillar[] = [
 ];
 
 /** The scrolling strip under the title, in order. Add anything: a line of text,
- * with a url if it goes somewhere. The `live` ones fill themselves in, and are
+ * with a url if it goes
+ * somewhere and an icon (shared/lib/dot-icons.ts). The `live` ones fill themselves in, and are
  * left out when there's nothing to say (features/masthead/ticker.client.ts, src/live). */
-export type BannerItem = { text: string; url?: string } | { live: 'games' | 'stocks' | 'train' | 'another-train' | 'kalamazoo' | 'moon' | 'summer' };
-const project = (name: string): BannerItem => {
+export type BannerItem = { text: string; url?: string; icon?: Icon } | { live: 'games' | 'stocks' | 'train' | 'another-train' | 'kalamazoo' | 'moon' | 'summer' };
+const project = (name: string, icon: Icon): BannerItem => {
   const it = pillars.flatMap((p) => p.items).find((it) => it.name === name)!;
-  return { text: `${it.name} · ${it.desc.replace(/\.$/, '')}`, url: it.url };
+  return { text: `${it.name} · ${it.desc.replace(/\.$/, '')}`, url: it.url, icon };
 };
 export const banner: BannerItem[] = [
-  { text: 'Decamp Mag Issue 0.1 · Kalamazoo, MI · 2026 · Read the one-sheet', url: '/decamp/one-sheet/' },
-  { text: 'Silo Studios · Woodstock' },
+  { icon: 'book', text: 'Decamp Mag Issue 0.1 · Kalamazoo, MI · 2026 · Read the one-sheet', url: '/decamp/one-sheet/' },
+  { icon: 'silo', text: 'Silo Studio · Woodstock' },
   { live: 'games' },
-  project('Willow'),
+  project('Willow', 'willow'),
   { live: 'stocks' },
-  { text: 'Decamp Mag Issue 1 · Asheville, NC · Coming soon' },
+  { icon: 'book', text: 'Decamp Mag Issue 1 · Asheville, NC · Coming soon' },
   { live: 'kalamazoo' },
-  project('Maison'),
+  project('Maison', 'house'),
   { live: 'train' },
   { live: 'moon' },
-  project('Song Seed'),
-  { text: 'Ivy Studios · Chicago · Coming soon' },
+  project('Song Seed', 'sprout'),
+  { icon: 'mic', text: 'Chicago Studio · Coming soon' },
   { live: 'another-train' },
   { live: 'summer' },
-  project('Linernotes'),
-  { text: 'Decamp Mag Issue 2 · Catskill, NY · Coming soon' },
+  project('Linernotes', 'record'),
+  { icon: 'book', text: 'Decamp Mag Issue 2 · Catskill, NY · Coming soon' },
 ];
 
 /** The Easter eggs, in the order the checklist has them. The names are hidden

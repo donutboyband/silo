@@ -26,7 +26,7 @@ export const subjects: Subject[] = [
     },
     seed: 3.4,
     start: [
-      { kind: 0, name: 'Silo Studios' },
+      { kind: 0, name: 'Silo Studio' },
       { kind: 1, name: 'J. Pastel' },
       { kind: 1, name: 'Casey Bruce' },
     ],

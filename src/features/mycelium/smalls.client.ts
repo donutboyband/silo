@@ -24,7 +24,7 @@ export interface Kid {
 interface Bud { el: SVGCircleElement; x: number; y: number; r: number; grown: number }
 interface Lines { buds: Bud[]; parted: Map<string, { x: number; y: number; r: number }> }
 
-/** the one that's open in its turn: `recording/The Label#0` */
+/** the one that's open in its turn: `recording/Label#0` */
 export function deepIn(root: ParentNode): string | undefined {
   const d = root.querySelector<HTMLElement>('.focus:not([hidden]) details[data-drop][open] details[data-entry][open]');
   return d ? `${d.closest<HTMLElement>('.focus')!.dataset.pillar}/${d.closest<HTMLElement>('[data-drop]')!.dataset.drop}#${d.dataset.entry}` : undefined;

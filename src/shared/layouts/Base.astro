@@ -35,5 +35,13 @@ const {
   </head>
   <body>
     <slot />
+    <script>
+      // The box round what's in focus is for getting about by keyboard. Browsers
+      // also show it after a click when you come back to the window, so it's
+      // off from a click until the next key that moves (silo.css).
+      const page = document.documentElement;
+      addEventListener('pointerdown', () => page.toggleAttribute('data-pointing', true), true);
+      addEventListener('keydown', (e) => /^(Tab|Arrow|Enter$| $)/.test(e.key) && page.removeAttribute('data-pointing'), true);
+    </script>
   </body>
 </html>

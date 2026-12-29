@@ -473,7 +473,7 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
               /* on its map: beside it, with the place underneath */
               <text class="tip-label small-name on-map" text-anchor={e.labelSide === 'left' ? 'end' : 'start'}>
                 <tspan>{e.name}</tspan>
-                <tspan class="where" dy="1.15em">{e.place}{e.soon && ', soon'}</tspan>
+                <tspan class="where" dy="1.15em">{[e.place, e.soon && (e.place ? 'soon' : 'Coming soon')].filter(Boolean).join(', ')}</tspan>
               </text>
             ) : (
               <text class="tip-label small-name" text-anchor="middle">{e.name}</text>

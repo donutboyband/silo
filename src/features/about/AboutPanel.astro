@@ -3,7 +3,7 @@
 // data-open="<panel id>" (the SILO title), growing from that button as a circle.
 // The silos themselves open inside the mycelium drawing (Mycelium.astro).
 import { pillars, label, about } from '@shared/content/catalog';
-import { pad2 } from '@shared/lib/links';
+import { routes } from '@shared/content/routes';
 ---
 
   {/* ---------- About: opens from the SILO title ---------- */}
@@ -13,45 +13,37 @@ import { pad2 } from '@shared/lib/links';
         Close ✕
       </button>
 
-      <h2 class="panel-title row" id="silo-about-title">
-        <span class="tag"><i>est</i>{label.year}</span>
-        <span class="name">About {label.name}</span>
-      </h2>
+      <h2 class="about-title" id="silo-about-title">About {label.name}</h2>
 
       <div class="about-body">
-        {about.summary.map((t) => <p class="about-lede">{t}</p>)}
+        {about.summary.map((t) => <p>{t}</p>)}
       </div>
 
-      <section class="about-sec">
-        <h3 class="about-h">The four silos</h3>
-        <ol class="about-silos">
-          {
-            pillars.map((p, i) => (
-              <li data-pillar={p.key}>
-                <span class="swatch" aria-hidden="true" />
-                <span class="about-silo-no">#{pad2(i + 1)}</span>
+      <ol class="about-silos">
+        {
+          pillars.map((p) => (
+            <li>
+              <a href={routes.silo(p.key)} data-silo={p.key}>
+                <span class="about-orb" data-orb={p.key} data-pillar={p.key} aria-hidden="true" />
                 <span class="about-silo-name">{p.name}</span>
-                <span class="about-silo-desc">{p.desc}</span>
-              </li>
-            ))
-          }
-        </ol>
-      </section>
+              </a>
+              <p class="about-silo-desc">{p.desc}</p>
+            </li>
+          ))
+        }
+      </ol>
 
-      <section class="about-sec">
-        <h3 class="about-h">Team</h3>
-        <ul class="team">
-          {
-            about.team.map((m) => (
-              <li>
-                <p class="team-name">{m.name}</p>
-                <p class="team-role">{m.role}</p>
-                <p class="team-bio">{m.bio}</p>
-              </li>
-            ))
-          }
-        </ul>
-      </section>
+      <ul class="team" aria-label="Team">
+        {
+          about.team.map((m) => (
+            <li>
+              <span class="team-name">{m.name}</span>
+              {/* their own site: until there's an address, it just says so */}
+              {m.url ? <a class="team-site" href={m.url} target="_blank" rel="noopener">Website ↗</a> : <span class="team-site">Website soon</span>}
+            </li>
+          ))
+        }
+      </ul>
     </div>
   </dialog>
 
@@ -81,10 +73,12 @@ import { pad2 } from '@shared/lib/links';
     panel.scrollTop = 0;
     document.documentElement.classList.add('locked');
     btn.setAttribute('aria-expanded', 'true');
-    if (reduce.matches) return;
+    // (once it covers the page, what's under it needn't be drawn)
+    const full = () => panel.open && !panel.dataset.closing && (panel.dataset.full = 'true');
+    if (reduce.matches) return void full();
 
     const c = circles(btn);
-    panel.animate({ clipPath: [c.small, c.big] }, { duration: 750, easing: ease });
+    panel.animate({ clipPath: [c.small, c.big] }, { duration: 750, easing: ease }).finished.then(full, () => {});
     panel.querySelector('.inner')!.animate(
       { opacity: [0, 1], transform: ['translateY(28px)', 'none'] },
       { duration: 450, delay: 380, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)', fill: 'backwards' },
@@ -94,6 +88,7 @@ import { pad2 } from '@shared/lib/links';
   async function close(panel: HTMLDialogElement) {
     if (panel.dataset.closing) return;
     panel.dataset.closing = '1';
+    delete panel.dataset.full;
     const btn = circleBtn(panel.id);
 
     if (!reduce.matches) {
@@ -122,12 +117,24 @@ import { pad2 } from '@shared/lib/links';
       close(panel);
     });
     panel.querySelector('[data-close]')!.addEventListener('click', () => close(panel));
+    // An orb: back to the drawing, and into that silo. (From the opening
+    // screen it's an ordinary link.)
+    panel.querySelectorAll<HTMLAnchorElement>('[data-silo]').forEach((a) =>
+      a.addEventListener('click', (e) => {
+        const myc = document.querySelector('.myc:not(.intro)');
+        if (!myc || e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        close(panel);
+        myc.dispatchEvent(new CustomEvent('silo:open', { detail: { key: a.dataset.silo } }));
+      }),
+    );
   });
 </script>
 
 <style>
   h2,
   p,
+  ol,
   ul {
     margin: 0;
     padding: 0;
@@ -135,114 +142,6 @@ import { pad2 } from '@shared/lib/links';
     list-style: none;
   }
 
-  /* ---------- About panel (white) ---------- */
-  .about-body {
-    margin-top: clamp(16px, 2.5vw, 36px);
-    max-width: 40ch;
-  }
-  .about-lede {
-    font-size: clamp(18px, 2.2vw, 32px);
-    font-weight: 600;
-    line-height: 1.3;
-    font-variation-settings: 'wdth' 100;
-  }
-  .about-lede + .about-lede {
-    margin-top: 0.8em;
-  }
-  .about-sec {
-    margin-top: clamp(36px, 5vw, 72px);
-    padding-top: 14px;
-    border-top: 2px solid var(--bg);
-  }
-  .about-h {
-    margin: 0 0 18px;
-    font-size: 14px;
-    font-weight: 800;
-    text-transform: uppercase;
-    font-variation-settings: 'wdth' 100;
-  }
-  .about-silos {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 24px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .about-silos li {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .swatch {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background: var(--c);
-    border: 2px solid var(--bg);
-    margin-bottom: 4px;
-  }
-  .about-silo-no {
-    font-size: 12px;
-    font-weight: 600;
-    opacity: 0.6;
-    font-variation-settings: 'wdth' 100;
-  }
-  .about-silo-name {
-    font-size: clamp(20px, 2vw, 28px);
-    font-weight: 800;
-    line-height: 1;
-    text-transform: uppercase;
-  }
-  .about-silo-desc {
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 1.4;
-    font-variation-settings: 'wdth' 100;
-  }
-  .team {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px 40px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .team-name {
-    font-size: clamp(28px, 3.4vw, 52px);
-    font-weight: 800;
-    line-height: 0.95;
-    text-transform: uppercase;
-  }
-  .team-role {
-    margin-top: 8px;
-    font-size: 13px;
-    font-weight: 700;
-    text-transform: uppercase;
-    font-variation-settings: 'wdth' 100;
-    opacity: 0.6;
-  }
-  .team-bio {
-    margin-top: 10px;
-    max-width: 42ch;
-    font-size: 15px;
-    font-weight: 500;
-    line-height: 1.45;
-    font-variation-settings: 'wdth' 100;
-  }
-  @media (max-width: 900px) {
-    .about-silos {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  @media (max-width: 560px) {
-    .about-silos,
-    .team {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  /* ---------- the panel shell ---------- */
   .panel {
     position: fixed;
     inset: 0;
@@ -255,42 +154,152 @@ import { pad2 } from '@shared/lib/links';
     border: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    background: var(--c);
-    color: var(--bg);
+    /* the same warm off-white wherever it's opened from, day or night */
+    --bg: #e9e6e1;
+    --fg: #111;
+    --hot: #000;
+    --soft: #252426;
+    --mid: #48454a;
+    --dim: #5f5c5f;
+    --rule: #1111112e;
+    background: var(--bg);
     font-family: var(--f-mono);
-    font-variation-settings: 'wdth' 75;
+    font-weight: 400;
   }
   .panel::backdrop {
     background: transparent;
   }
   .inner {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: clamp(22px, 3.6vh, 56px);
     min-height: 100%;
-    padding: 12px 16px 64px;
-  }
-  .panel .tag {
-    color: inherit;
-    opacity: 0.6;
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 20px clamp(22px, 5vw, 84px) clamp(28px, 5vh, 52px);
+    color: var(--fg);
   }
 
   .close {
     all: unset;
-    position: sticky;
-    top: 0;
-    float: right;
-    margin-left: 16px;
+    position: fixed;
+    top: 22px;
+    right: 24px;
+    z-index: 1;
     cursor: pointer;
-    font-size: clamp(18px, 2.4vw, 26px);
-    font-weight: 800;
+    font-size: 20px;
     text-transform: uppercase;
-    background: var(--c);
-    padding: 0 0 4px 8px;
+    color: var(--soft);
   }
   .close:hover {
-    color: var(--fg);
+    color: var(--hot);
   }
   .close:focus-visible {
-    outline: 2px solid var(--bg);
-    outline-offset: 2px;
+    outline: 1px solid var(--fg);
+    outline-offset: 4px;
   }
 
+  .about-title {
+    font-size: clamp(29px, 2.7vw, 42px);
+    line-height: 1.1;
+    text-transform: uppercase;
+  }
+  .about-body {
+    display: grid;
+    gap: 0.7em;
+    max-width: 84ch;
+    font-size: clamp(17px, 1.5vw, 23px);
+    line-height: 1.5;
+    color: var(--soft);
+  }
+
+  .about-silos {
+    display: grid;
+    /* two by two, whatever the window */
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 36px clamp(24px, 3.4vw, 56px);
+    max-width: 900px;
+  }
+  .about-silos a {
+    display: block;
+    width: fit-content;
+    color: inherit;
+    text-decoration: none;
+  }
+  .about-orb {
+    display: block;
+    width: clamp(100px, 9vw, 130px);
+    aspect-ratio: 1;
+    margin-left: -6px; /* (its canvas has room round it) */
+    border-radius: 50%;
+    background: var(--c);
+  }
+  .panel:global(.painted) .about-orb {
+    background: none;
+  }
+  .about-orb :global(canvas) {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .about-silo-name {
+    display: block;
+    margin-top: 10px;
+    font-size: clamp(19px, 1.6vw, 25px);
+    line-height: 1.1;
+    text-transform: uppercase;
+  }
+  .about-silos a:is(:hover, :focus-visible) .about-silo-name {
+    color: var(--hot);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 5px;
+  }
+  .about-silo-desc {
+    margin-top: 9px;
+    max-width: 42ch;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--mid);
+  }
+
+  .team {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px clamp(32px, 5vw, 80px);
+    padding-top: 18px;
+    border-top: 1px solid var(--rule);
+  }
+  .team li {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+  }
+  .team-name {
+    font-size: clamp(19px, 1.6vw, 25px);
+    text-transform: uppercase;
+  }
+  .team-site {
+    font-size: 13px;
+    color: var(--dim);
+    text-underline-offset: 3px;
+  }
+
+  @media (max-width: 560px) {
+    .inner {
+      justify-content: flex-start;
+      gap: 34px;
+    }
+    .close {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      font-size: 17px;
+    }
+    .about-silos {
+      gap: 30px 18px;
+    }
+  }
 </style>

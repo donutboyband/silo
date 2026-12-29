@@ -4,6 +4,8 @@
 // ever talk to this site. All free, keyless feeds; ESPN's, CNBC's and
 // the CTA's train map aren't official, so whatever fails is simply left out.
 
+import type { Icon } from '@shared/lib/dot-icons';
+
 const TEAMS = [
   'football/nfl/teams/chi', // Bears
   'basketball/nba/teams/chi', // Bulls
@@ -20,7 +22,7 @@ const STOCKS = ['TSLA', 'CAKE', 'HOG', 'WOOF', 'BOOT', 'PLAY', 'SPOT'];
 const L: Record<string, string> = { R: 'Red', B: 'Blue', T: 'Brown', G: 'Green', O: 'Orange', V: 'Pink', P: 'Purple', Y: 'Yellow' };
 
 export interface Live {
-  games: string[];
+  games: { icon: Icon; text: string }[];
   stocks: string[];
   /** where a train is right now, one for each line that's running */
   trains: string[];
@@ -95,12 +97,15 @@ export async function live(): Promise<Live> {
     ),
   ]);
   // (Cubs against Sox is one game, not two)
-  const games = new Map<string, string>();
-  for (const e of teams.flat()) {
-    try {
-      const say = sayGame(e);
-      if (say) games.set(e.id, say);
-    } catch {}
-  }
+  const games = new Map<string, Live['games'][number]>();
+  teams.forEach((events, i) => {
+    const icon = TEAMS[i].split('/')[0] as Icon; // (named for the sports)
+    for (const e of events) {
+      try {
+        const text = sayGame(e);
+        if (text) games.set(e.id, { icon, text });
+      } catch {}
+    }
+  });
   return { games: [...games.values()], stocks, trains, degrees };
 }

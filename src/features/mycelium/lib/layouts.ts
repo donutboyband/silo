@@ -23,7 +23,7 @@ const hung = (s: number) => ({
     spots: [
       { x: -196, y: 178, drop: SUB }, // Studios
       { x: 0, y: 268, drop: SUB }, // Music
-      { x: 196, y: 178, drop: SUB }, // The Label
+      { x: 196, y: 178, drop: SUB }, // Label
     ],
   },
   creators: {

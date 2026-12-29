@@ -395,17 +395,23 @@ export function initMycelium(root: HTMLElement) {
     }
   }
   let refit = 0;
+  let size = [innerWidth, innerHeight];
   addEventListener('resize', () => {
     cancelAnimationFrame(refit);
     refit = requestAnimationFrame(() => {
-      if (current) fit(root.querySelector<HTMLElement>(`#focus-${current}`)!);
+      const was = size;
+      size = [innerWidth, innerHeight];
+      // (a phone's address bar sliding away isn't a new size)
+      if (!current || (phone.matches && was[0] === size[0])) return;
+      focusOn(current, undefined, { still: true, push: false, again: true });
     });
   });
 
   // ---------- focus ----------
   /** still: no animation (landing on a silo's URL). push: false when the
-   * browser's own Back / Forward brought us here. */
-  function focusOn(key: string, project?: string, { still = false, push = true } = {}) {
+   * browser's own Back / Forward brought us here. again: the window's changed
+   * size, so frame it afresh. */
+  function focusOn(key: string, project?: string, { still = false, push = true, again = false } = {}) {
     const svg = shownNet();
     const panel = panelFor(key);
     const switching = current !== key;
@@ -466,7 +472,7 @@ export function initMycelium(root: HTMLElement) {
     const hi = phone.matches ? 0.98 : (onLeft ? to - r.left : pr.left - r.left) / r.width;
     base = { svg, key, box: [x0, y0, vw, vh], lo, hi, foot };
     markPicked();
-    if (switching || !orbs) tweenBox(svg, orbs ? leanIn() : base.box, still, via ? TRAVEL : undefined);
+    if (switching || again || !orbs) tweenBox(svg, orbs ? leanIn() : base.box, still, via ? TRAVEL : undefined);
 
     // The page grows out of the node as a circle, like the About panel.
     if (switching && !still && !reduce.matches) {
@@ -515,7 +521,8 @@ export function initMycelium(root: HTMLElement) {
     fadeOthers(svg, null);
     tweenBox(svg, fullBox.get(svg)!);
     nets.filter((n) => n !== svg).forEach((n) => n.setAttribute('viewBox', fullBox.get(n)!.join(' ')));
-    const hide = () => (panel.hidden = true);
+    // (unless it's been opened again in the meantime)
+    const hide = () => current !== key && (panel.hidden = true);
     if (reduce.matches) hide();
     else panel.animate({ opacity: [1, 0] }, { duration: 250 }).finished.then(hide);
     svg.querySelector<SVGGElement>(`.colony[data-node="${key}"] .node`)?.focus({ preventScroll: true });
@@ -591,6 +598,12 @@ export function initMycelium(root: HTMLElement) {
     if (key) focusOn(key, undefined, { push: false });
     else unfocus({ push: false });
     document.title = panel?.dataset.title ?? home.title;
+  });
+
+  // An orb picked in the About panel (AboutPanel.astro)
+  root.addEventListener('silo:open', (e) => {
+    const { key } = (e as CustomEvent<{ key: string }>).detail;
+    if (key !== current) focusOn(key);
   });
 
   initJukebox(root);

@@ -105,13 +105,17 @@ const weekDots = (weeks: number[]) => weeks.map((w) => `M${w * 6 + 3} 4h0`).join
   document.addEventListener('click', (e) => {
     if (!(e.target as Element).closest('.menu')) toggles.forEach((t) => setMenu(t, false));
   });
-  document.querySelectorAll<HTMLElement>('.top .drop').forEach((panel) =>
-    panel.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape') return;
-      const t = toggles.find((x) => panelOf(x) === panel)!;
+  // (before anything else hears it: Escape closes an open silo, too)
+  document.addEventListener(
+    'keydown',
+    (e) => {
+      const t = e.key === 'Escape' && toggles.find((x) => !panelOf(x).hidden);
+      if (!t) return;
+      e.stopImmediatePropagation();
       setMenu(t, false);
       t.focus();
-    }),
+    },
+    true,
   );
 
   // ---------- Subscribe form ----------

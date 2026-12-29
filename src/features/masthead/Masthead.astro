@@ -29,15 +29,16 @@ const lines = banner.flatMap((b) => ('text' in b ? [b] : []));
         {/* twice over, so the loop has no seam */}
         {[false, true].map((again) => (
           <div class="group" aria-hidden={again ? 'true' : undefined}>
-            {lines.map(({ text, url }) => {
+            {lines.map(({ text, url, icon }) => {
               const Tag = url ? 'a' : 'span';
               return [text, SEP].map((t) => {
-                const { d, cols } = draw(t);
+                const { d, marks, cols } = draw(t, t === SEP ? undefined : icon);
                 const lit = t === SEP ? 'sep' : 'msg';
                 const svg = (
                   <svg class={lit} width={cols * PX} height={ROWS * PX} viewBox={`0 0 ${cols} ${ROWS}`} aria-hidden="true">
                     <path class="halo" d={d} />
                     <path d={d} />
+                    {marks.map((m) => [<path class={`halo ${m.ink}`} d={m.d} />, <path class={m.ink} d={m.d} />])}
                   </svg>
                 );
                 return t === SEP ? svg : (
@@ -155,6 +156,19 @@ const lines = banner.flatMap((b) => ('text' in b ? [b] : []));
     stroke-width: 1.7;
     stroke-opacity: 0.14;
   }
+  /* the icons' colours: deeper by day, so they hold up on a pale sky */
+  .ticker .ink {
+    --night: #ff8a3c;
+    --day: #d4560a;
+    stroke: color-mix(in srgb, var(--night) var(--ink, 100%), var(--day));
+  }
+  .ticker .red { --night: #ff6250; --day: #cf2f1f; }
+  .ticker .yellow { --night: #ffd24a; --day: #b98300; }
+  .ticker .green { --night: #86d45c; --day: #3f8a1f; }
+  .ticker .blue { --night: #7fa6ff; --day: #2f5fe0; }
+  .ticker .lavender { --night: #bba2ff; --day: #7650d8; }
+  .ticker .pink { --night: #ff8fbc; --day: #d63f80; }
+  .ticker .brown { --night: #d99a62; --day: #8f5424; }
   .ticker a.line:is(:hover, :focus-visible) svg {
     stroke: var(--slash, #ff5b26);
   }

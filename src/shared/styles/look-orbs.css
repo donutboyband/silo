@@ -24,7 +24,7 @@ html[data-look='orbs'] {
   transition: --bg 0.9s 0.15s, --fg 0.7s 0.35s, --dim 0.7s 0.35s, --line 0.7s 0.35s, --soft 0.7s 0.35s, --mid 0.7s 0.35s, --rule 0.7s 0.35s, --hot 0.7s 0.35s;
 }
 html[data-look='orbs']:is([data-night], :has(.myc.intro)) {
-  --bg: #050505;
+  --bg: #111111;
   --fg: #e9e6e1;
   --dim: #8b8985;
   --line: #bdbab4;
@@ -81,6 +81,17 @@ html[data-look='orbs'] {
 }
 html[data-look='orbs'] body .site-main {
   padding-top: 14px;
+}
+@media (min-width: 641px) {
+  /* (the drawing's already short enough to clear the player: any more here and
+     the page would scroll with nothing to scroll to) */
+  html[data-look='orbs'] body .site-main.site-main {
+    box-sizing: border-box;
+    min-height: 100svh;
+    padding-bottom: 16px;
+    /* (nor do the canvases, as the window's made smaller) */
+    overflow: clip;
+  }
 }
 html[data-look='orbs'] body .about-btn {
   align-items: baseline;
@@ -706,6 +717,9 @@ html[data-look='orbs'] body .silo-detail .drop-what {
 }
 /* places are spelled out in the banner's lights: lit once it's out, dim while
    it's on its way. They light up from the left as the list opens. */
+html[data-look='orbs'] body .silo-detail .drops li:has(> .drop-item.issue) {
+  container-type: inline-size;
+}
 html[data-look='orbs'] body .silo-detail .drop-item:has(.drop-place) {
   align-items: start;
   padding: calc(6px * var(--f)) 0;
@@ -724,8 +738,10 @@ html[data-look='orbs'] body .silo-detail .drop-place .arr {
   line-height: 0.8;
 }
 html[data-look='orbs'] body .silo-detail .lights {
-  --dot: calc(clamp(1.55px, 0.145vw, 2.3px) * var(--f));
-  flex: none;
+  /* (never too big for the longest, "Asheville, North Carolina", to fit) */
+  --dot: min(clamp(1.55px, 0.145vw, 2.3px) * var(--f), (100cqw - 48px * var(--f)) / 152);
+  flex: 0 1 auto;
+  min-width: 0;
   width: auto;
   height: calc(var(--dot) * 7);
   overflow: visible;
@@ -1024,7 +1040,8 @@ html[data-look='orbs'] body .myc.combed .thread {
 html[data-look='orbs'] body .myc.no-lines .thread {
   stroke-opacity: 0;
 }
-html[data-look='orbs'] body .myc.no-lines .bridge {
+/* (a line that leaves the page isn't shown with a silo open, so there's nothing to click) */
+html[data-look='orbs'] body .myc .bridge {
   visibility: hidden;
   pointer-events: none;
 }

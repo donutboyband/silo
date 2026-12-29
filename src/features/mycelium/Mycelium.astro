@@ -49,10 +49,10 @@ const arts = [
 // start overlapped). Returning visitors, a silo's own URL, reduced motion and
 // no JS see the network as it is. Inline so it runs before the drawing shows; Astro doesn't
 // hash inline scripts itself, so its hash is added to the page's CSP here.
-// At a trial's own address the way in plays on every refresh.
+// While developing it plays on every refresh.
 const introCheck = `(function (root) {
   var seen = false;
-  ${base ? '' : "try { seen = sessionStorage.getItem('silo-entered') === '1'; } catch (e) {}"}
+  ${base || import.meta.env.DEV ? '' : "try { seen = sessionStorage.getItem('silo-entered') === '1'; } catch (e) {}"}
   if (!seen && !root.dataset.focus && !matchMedia('(prefers-reduced-motion: reduce)').matches) root.classList.add('intro', 'mixing');
 })(document.currentScript.parentElement);`;
 Astro.csp?.insertScriptHash(`sha256-${createHash('sha256').update(introCheck).digest('base64')}`);

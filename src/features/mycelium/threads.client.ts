@@ -9,15 +9,12 @@ import type { Strand } from './glass.client';
 import { orbs } from './lib/orbs';
 import { ringAt } from './lib/rings';
 
-type RGB = [number, number, number];
 type Pt = { x: number; y: number };
-const hex = (h: string): RGB => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as RGB;
+const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const mixc = (a: RGB, b: RGB, t: number): RGB => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
 
-const SOOT: RGB = [28, 26, 30], CHALK: RGB = [255, 250, 240];
 const N = 32; // steps along each line
 /** seconds a silo's projects stay put once you've travelled on to another */
 const LINGER = 1.8;
@@ -43,8 +40,7 @@ interface End {
 interface Tether {
   a: End;
   b: End;
-  ca: RGB;
-  cb: RGB;
+  inks: Float32Array; // the two orbs' colours, two each
   map: Pt[]; // its shape on the map, and with a silo open
   open: Pt[];
   web?: SVGPathElement; // on the map at all?
@@ -95,7 +91,7 @@ export function threads(root: HTMLElement) {
     for (const el of svg.querySelectorAll<SVGPathElement>('path.thread')) {
       const who: string[][] = JSON.parse(el.dataset.who!);
       const [a, b] = who.map(end);
-      const [ca, cb] = el.dataset.ends!.split(' ').map((k) => hex(orbs[k].line));
+      const inks = el.dataset.ends!.split(' ').flatMap((k) => [...rgb(orbs[k].line), ...rgb(orbs[k].fleck)]);
       const pts = sample(el);
       const web = !!el.closest('.web');
       const same = list.find((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a));
@@ -106,7 +102,7 @@ export function threads(root: HTMLElement) {
         continue;
       }
       const straight = pts.map((_, i) => ({ x: mix(a.home.x, b.home.x, i / N), y: mix(a.home.y, b.home.y, i / N) }));
-      list.push({ a, b, ca, cb, map: web ? pts : straight, open: pts, web: web ? el : undefined, hit, alpha: 0, near: 0, side: 0, n: list.length });
+      list.push({ a, b, inks: new Float32Array(inks), map: web ? pts : straight, open: pts, web: web ? el : undefined, hit, alpha: 0, near: 0, side: 0, n: list.length });
     }
     const cores = new Map([...svg.querySelectorAll<SVGGElement>('.colony')].map((c) => [c.dataset.node!, place(c.querySelector<SVGGElement>('.node')!)]));
     return { svg, cores, ends: [...ends.values()], list, fresh: true, settled: false };
@@ -125,8 +121,8 @@ export function threads(root: HTMLElement) {
   const arrived = new Map<string, number>();
   let clock = 0;
   let focus = '', since = 0;
-  /** in page pixels from the window's corner; `night` 0 to 1 */
-  const draw = (dt: number, night: number) => {
+  /** in page pixels from the window's corner */
+  const draw = (dt: number) => {
     const lines: Strand[] = [];
     buds.length = 0;
     parted.clear();
@@ -164,6 +160,7 @@ export function threads(root: HTMLElement) {
 
     const m = net.svg.getScreenCTM()!;
     // the one picked on the page: only its small ones are out
+    const opens = new Set([...net.svg.querySelectorAll<SVGGElement>('.rings, .area')].map((g) => `${g.dataset.node}/${g.dataset.name}`));
     const picked = root.querySelector<HTMLElement>('.focus:not([hidden]) details[open]')?.dataset.drop;
     for (const o of net.ends) {
       if (!o.moon) continue;
@@ -197,11 +194,17 @@ export function threads(root: HTMLElement) {
     for (const l of net.list) {
       const ours = l.a.silo === focus || l.b.silo === focus;
       const cross = l.a.silo !== l.b.silo;
-      const want = intro ? 0 : focus ? (ours ? 1 : 0) : l.web ? 1 : 0;
+      // (Decamp Mag's orb is the sun over its map: nothing's tied to that)
+      const sun = focus === 'decamp' && [l.a, l.b].some((o) => o.silo === 'decamp' && !o.moon && !o.stem);
+      // (with Music's rings or Studios' map open, only what came out of it is still here)
+      const alone = focus && picked && !l.b.stem && opens.has(`${focus}/${picked}`);
+      // (with a silo open, only what joins two orbs you can see: one to another silo
+      // stays on its orbs as you go in, fading as it does)
+      const want = intro || sun || alone ? 0 : focus ? (ours && !cross ? 1 : 0) : l.web ? 1 : 0;
       const side = l.b.silo === focus ? 1 : 0;
       const wasNear = l.near, wasAlpha = l.alpha;
       // (on the way in it draws itself out along its path instead)
-      l.alpha = jump || (want && l.web && !focus && !l.near && l.alpha === 0) ? want : toward(l.alpha, want, dt / 0.7);
+      l.alpha = jump || (want && l.web && !focus && !l.near && l.alpha === 0) ? want : toward(l.alpha, want, dt / (cross && focus ? 1.1 : 0.7));
       l.near = jump ? (focus && cross ? 1 : 0) : toward(l.near, focus && cross && ours ? 1 : focus ? l.near : 0, dt / 0.9);
       if (cross && ours) l.side = jump || !wasNear ? side : toward(l.side, side, dt / 1.5);
       if (l.near !== wasNear || l.alpha !== wasAlpha || (cross && ours && l.side !== side)) moving = true;
@@ -232,9 +235,7 @@ export function threads(root: HTMLElement) {
         if (i) len += Math.hypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]);
       }
       if (l.hit && focus && ours && !moving && !net.settled) l.hit.setAttribute('d', `M${local.map((p) => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('L')}`);
-      // inked a little by day, lit a little at night
-      const tone = (c: RGB) => mixc(mixc(c, SOOT, 0.12), mixc(c, CHALK, 0.12), night).map((n) => n / 255);
-      lines.push({ pts, len, a: tone(l.ca), b: tone(l.cb), t1, alpha, near: smooth(l.near), v: smooth(l.side), reach: Math.min(0.9, (400 * m.a) / len), turn: clock * 0.13 + l.n * 1.9, n: l.n });
+      lines.push({ pts, len, inks: l.inks, t1, alpha, near: smooth(l.near), v: smooth(l.side), reach: Math.min(0.9, (400 * m.a) / len), turn: clock * 0.13 + l.n * 1.9, n: l.n });
     }
     net.settled = !moving;
     return lines;

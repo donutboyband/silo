@@ -78,7 +78,7 @@ const lights = (text: string) => dots(text, 0, 0);
                 {led && (
                   <span class="drop-place">
                     <span class="sr">{d.place}</span>
-                    <svg class="lights" viewBox={`-0.5 0 ${led.cols + 1} ${GLYPH_ROWS}`} aria-hidden="true">
+                    <svg class="lights" preserveAspectRatio="xMinYMid" viewBox={`-0.5 0 ${led.cols + 1} ${GLYPH_ROWS}`} aria-hidden="true">
                       <path class="glow" d={led.d} />
                       <path d={led.d} />
                     </svg>

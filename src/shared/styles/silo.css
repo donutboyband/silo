@@ -63,6 +63,10 @@ a {
   outline: 2px solid var(--fg);
   outline-offset: 2px;
 }
+/* (after a click: see Base.astro) */
+html[data-pointing] :focus-visible {
+  outline: none !important;
+}
 
 /* ---------- the homepage ---------- */
 body {

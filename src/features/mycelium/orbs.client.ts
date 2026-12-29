@@ -7,6 +7,7 @@ import { reduceMotion as reduce } from '@shared/lib/reveal';
 import { onFind } from '@shared/lib/eggs';
 import { orbs } from './lib/orbs';
 import { MOST, petalsIn } from './lib/petals';
+import { aboutOrbs } from './about-orbs.client';
 import { glass } from './glass.client';
 import { ink } from './ink.client';
 import { LEFT, pictureIn, skylines } from './skylines.client';
@@ -342,16 +343,17 @@ export function stir(key: string, level: () => number) {
   };
 }
 
-/** The working tools (time of day, lines) are only at /try/orbs/ on the dev
- * server; the real homepage goes by the clock, without the lines. */
-const tools = import.meta.env.DEV && location.pathname.startsWith('/try/');
+/** The working tools are only on the dev server: the lines' switch on every
+ * page there, the time of day just at /try/orbs/. The real site has neither. */
+const dev = import.meta.env.DEV;
+const tools = dev && location.pathname.startsWith('/try/');
 
 /** WORKING TOOL: turns the lines between the orbs on and off, beside the time of
- * day. Remembered in this browser. Returns how much of them to show, 0 to 1. */
+ * day. They're off to begin with, and always off on the real site. Remembered in this browser. Returns how much of them to show, 0 to 1. */
 function lineSwitch(root: HTMLElement) {
   let on = false;
   try {
-    on = tools && localStorage.getItem('silo-lines') === 'on';
+    on = dev && localStorage.getItem('silo-try-lines') === 'on';
   } catch {}
   let shown = on ? 1 : 0;
   const b = document.createElement('button');
@@ -365,11 +367,19 @@ function lineSwitch(root: HTMLElement) {
     on = !on;
     say();
     try {
-      localStorage.setItem('silo-lines', on ? 'on' : 'off');
+      localStorage.setItem('silo-try-lines', on ? 'on' : 'off');
     } catch {}
   });
   say();
-  root.querySelector('.day-pick')?.prepend(b);
+  if (dev) {
+    let box = root.querySelector('.day-pick');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'day-pick';
+      root.append(box);
+    }
+    box.prepend(b);
+  }
   return (dt: number) => (shown = on ? Math.min(1, shown + dt / 0.5) : Math.max(0, shown - dt / 0.5));
 }
 
@@ -442,6 +452,21 @@ function clockwork(root: HTMLElement) {
     const seen = dusk < 0.002 ? at : at + ((at < 12 ? 0.5 : 23.5) - at) * dusk;
     return { ...skyAt(seen, light), hour: seen };
   };
+}
+
+/** A browser can take the graphics away (a phone short of memory, a laptop back
+ * from sleep), and the orbs with them. Loading the page again brings them back:
+ * once somebody's looking, and never twice in half a minute. */
+function startAgain() {
+  if (document.hidden) return;
+  try {
+    const last = Number(sessionStorage.getItem('silo-again') ?? 0);
+    if (Date.now() - last < 30_000) return;
+    sessionStorage.setItem('silo-again', String(Date.now()));
+  } catch {
+    return;
+  }
+  location.reload();
 }
 
 export function initOrbs(root: HTMLElement) {
@@ -523,6 +548,7 @@ export function initOrbs(root: HTMLElement) {
   const tint = [1, 1, 1, 0];
   const hour = clockwork(root);
   const lined = lineSwitch(root);
+  const names = [...root.querySelectorAll<SVGTextElement>('.net :is(.node-label, .tip-label.name-under)')];
   const crossing = sunMap(root);
   const suns = [...root.querySelectorAll<SVGCircleElement>('.colony[data-node="decamp"] .node .orb:not(.halo)')];
   middleOpens(root);
@@ -538,6 +564,30 @@ export function initOrbs(root: HTMLElement) {
     if (el.width !== w) el.width = w;
     if (el.height !== h) el.height = h;
   };
+
+  let night = 0; // how dark the sky is
+  // each orb's colour, coming through the glass behind it
+  const glow = (key: string, x: number, y: number, r: number, loud: number, alpha: number) => {
+    if (!pane) return;
+    const u = pane.under;
+    const c = lit.get(key)!.join(',');
+    const R = r * (2.5 + loud * 1.2) + 14;
+    const g = u.createRadialGradient(x, y + r * 0.35, r * 0.5, x, y + r * 0.35, R);
+    const o = alpha * (0.5 - 0.2 * night + loud * 0.4);
+    for (const [at, k] of [[0, 1], [0.3, 0.55], [0.6, 0.18], [1, 0]]) g.addColorStop(at, `rgba(${c},${(o * k).toFixed(3)})`);
+    u.fillStyle = g;
+    u.fillRect(x - R, y + r * 0.35 - R, R * 2, R * 2);
+  };
+  const about = aboutOrbs({
+    touched,
+    feel: (t, x, y, r, dt) => feel(t as ReturnType<typeof touched>, x, y, r, dt),
+    paint(g, key, size, x, y, r, t, at) {
+      const s = state.get(key)!, dpr = Math.min(2, devicePixelRatio);
+      brush.paint([{ key, x, y, r: r * (1 + s.loud * 0.06), flow: s.flow + t.run, loud: s.loud + 0.14 * t.on }], size, size, dpr * 0.8, 1, 0.6, [0, 0], [at.left * dpr, at.top * dpr]);
+      g.clearRect(0, 0, size, size);
+      g.drawImage(brush.canvas, 0, 0, size, size, 0, 0, size, size);
+    },
+  });
 
   let apart = root.classList.contains('intro') ? 0 : 1; // 0 fused, 1 broken apart
   let clock = 0;
@@ -562,7 +612,11 @@ export function initOrbs(root: HTMLElement) {
   let last = performance.now();
   const frame = (now: number) => {
     requestAnimationFrame(frame);
-    if (!brush.ok()) return void root.classList.remove('orbs');
+    if (pane?.lost()) startAgain();
+    if (!brush.ok()) {
+      root.classList.remove('orbs');
+      return startAgain();
+    }
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     const still = reduce.matches;
@@ -600,6 +654,12 @@ export function initOrbs(root: HTMLElement) {
     const sky = hour(dt);
     document.documentElement.toggleAttribute('data-night', sky.night > 0.5);
     const up = Math.min(1, Math.max(0, (sky.y + 0.25) / 0.3));
+    night = sky.night;
+    // the About panel, over it all: the page rests while it's covered
+    if (about) {
+      brush.light({ x: sky.x * W, y: (1 - sky.y) * innerHeight * dpr, far: Math.min(wide, innerHeight) * dpr * 0.5, level: sky.glow * up, rgb: sky.sun });
+      if (about(still ? 0 : dt, dpr)) return;
+    }
     // on Decamp Mag's page its orb is the sun: the light comes from there
     const { k: noon, ride } = crossing.move(sky.hour, still ? 0 : dt);
     if (ride) lines.ride.set('decamp', ride);
@@ -635,24 +695,12 @@ export function initOrbs(root: HTMLElement) {
     const drop = (box.top - lead) * dpr; // the map's top edge, in the window
     const seen = lined(still ? 1 : dt);
     // (run even when they're off: it says where the small ones are, too)
-    const strands = lines(still ? 0 : dt, sky.night).map((l) => ({ ...l, alpha: l.alpha * seen })).filter((l) => l.alpha > 0.01);
+    const strands = lines(still ? 0 : dt).map((l) => ({ ...l, alpha: l.alpha * seen })).filter((l) => l.alpha > 0.01);
 
     // on the way in the silos' orbs are one mass, rolling slowly; they come
     // unstuck as they break apart
     if (!root.classList.contains('intro')) apart = still ? 1 : Math.min(1, apart + dt / 1.3);
     const fused: Ball[] = [];
-    // each orb's colour, coming through the glass behind it
-    const glow = (key: string, x: number, y: number, r: number, loud: number, alpha: number) => {
-      if (!pane) return;
-      const u = pane.under;
-      const c = lit.get(key)!.join(',');
-      const R = r * (2.5 + loud * 1.2) + 14;
-      const g = u.createRadialGradient(x, y + r * 0.35, r * 0.5, x, y + r * 0.35, R);
-      const o = alpha * (0.5 - 0.2 * sky.night + loud * 0.4);
-      for (const [at, k] of [[0, 1], [0.3, 0.55], [0.6, 0.18], [1, 0]]) g.addColorStop(at, `rgba(${c},${(o * k).toFixed(3)})`);
-      u.fillStyle = g;
-      u.fillRect(x - R, y + r * 0.35 - R, R * 2, R * 2);
-    };
     const kids = small(still ? 0 : dt, lines);
     const parted = new Map([...lines.parted].map(([k, o]) => [k, { x: o.x * dpr, y: o.y * dpr, r: o.r * dpr }]));
     const tools = {
@@ -771,6 +819,7 @@ export function initOrbs(root: HTMLElement) {
       map.g.globalAlpha = shown;
       map.g.drawImage(brush.canvas, 0, 0, size, size, left, top, size, size);
     }
+    const placed: { x: number; y: number; r: number }[] = lines.buds.map(({ x, y, r }) => ({ x, y, r }));
     for (const m of marks) {
       m.body?.style.setProperty('--level', state.get(m.key)!.loud.toFixed(3));
       const b = m.el.getBoundingClientRect();
@@ -792,6 +841,7 @@ export function initOrbs(root: HTMLElement) {
       const r = (b.width / 2) * dpr * (1 + s.loud * 0.09 + 0.045 * t.on);
       const x = (b.left + b.width / 2) * dpr + t.dx * r;
       const y = (b.top + b.height / 2 - box.top + lead) * dpr + t.dy * r;
+      placed.push({ x: x / dpr, y: y / dpr - lead + box.top, r: r / dpr });
       if (apart < 1 && m.body) {
         const i = fused.length;
         const sway = r * 0.03 * (1 - apart);
@@ -811,8 +861,8 @@ export function initOrbs(root: HTMLElement) {
         continue;
       }
       const shine = m.body && m.key === 'decamp' ? noon * Math.min(1, Math.max(0, sky.glow * 1.6 - 0.6)) : 0; // it's the sun
-      glow(m.key, x / dpr, y / dpr - lead + box.top, r / dpr, s.loud + 0.2 * t.on, alpha * (1 - shine));
       // on whole pixels, so the copy doesn't pick up its neighbours
+      glow(m.key, x / dpr, y / dpr - lead + box.top, r / dpr, s.loud + 0.2 * t.on, alpha * (1 - shine));
       const size = Math.ceil(r * 2) + 4;
       const left = Math.floor(x - size / 2), top = Math.floor(y - size / 2);
       brush.paint([{ key: m.key, holds: m.holds, parted, x: x - left, y: y - top, r, flow: s.flow + m.shift + t.run, loud: s.loud + 0.14 * t.on }], size, size, dpr * 0.8, 1, 0.6, [0, 0], [left, top + drop]);
@@ -852,7 +902,26 @@ export function initOrbs(root: HTMLElement) {
       const k = still ? 1 : Math.min(1, dt * 2.2);
       if (key) lit.get(key)!.forEach((v, i) => (tint[i] += (v / 255 - tint[i]) * k));
       tint[3] += ((key ? 0.16 : 0) - tint[3]) * k;
-      pane.show(wide, innerHeight, { open: 1 - (1 - open) ** 2, ...from, t: clock, tint, sky, strands, roof: root.classList.contains('focused') ? bar - scrollY : -99 });
+      // what shows of each line, clear of the orbs at its ends and their names:
+      // that's where it goes from one's colour to the other's
+      const written = strands.length ? names.filter((n) => n.checkVisibility({ opacityProperty: true })).map((n) => n.getBoundingClientRect()) : [];
+      for (const l of strands) {
+        // the last step out from one end that's still behind something
+        const from = (end: number, step: number) => {
+          const [x, y] = [l.pts[end * 2], l.pts[end * 2 + 1]];
+          const over = placed.filter((o) => Math.hypot(x - o.x, y - o.y) < o.r); // (it may be inside another)
+          let last = end;
+          for (let n = 0; n < 20 && Math.abs(end + n * step - last) < 4; n++) { // (not as far as the other end's name)
+            const i = end + n * step;
+            const [x, y] = [l.pts[i * 2], l.pts[i * 2 + 1]];
+            if (over.some((o) => Math.hypot(x - o.x, y - o.y) < o.r) || written.some((b) => x > b.left - 14 && x < b.right + 14 && y > b.top - 14 && y < b.bottom + 14)) last = i;
+          }
+          return last;
+        };
+        const [a, b] = [from(0, 1), from(32, -1)];
+        if (b - a > 2) l.bare = [a / 32, b / 32];
+      }
+      pane.show(wide, innerHeight, { open: 1 - (1 - open) ** 2, ...from, t: clock, tint, sky, strands, names: written, roof: root.classList.contains('focused') ? bar - scrollY : -99 });
       write!(still ? 0 : dt, open < 1);
     }
 
