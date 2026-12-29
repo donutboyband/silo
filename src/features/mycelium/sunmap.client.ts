@@ -144,6 +144,7 @@ export function sunMap(root: HTMLElement) {
   const dg = dusk.getContext('2d')!;
   const sg = sheet.getContext('2d')!;
   let slope = slopeAt(12);
+  let lit: { hour: number; of: unknown[] } = { hour: -99, of: [] }; // what `sheet` was last drawn for
 
   /** the land; `m` is the drawing's own place on this canvas */
   const paint = (g: CanvasRenderingContext2D, m: DOMMatrix, hour: number) => {
@@ -253,6 +254,11 @@ export function sunMap(root: HTMLElement) {
     const at = g.getTransform();
     const { width: w, height: h } = g.canvas;
     const pics = dots(at.a, devicePixelRatio);
+    // (the light only creeps along: what's on the sheet still stands, unless the
+    // map's moved or it's half a minute later)
+    const same = [land, pics, w, h, at.a, at.d, at.e, at.f];
+    if (Math.abs(hour - lit.hour) < 1 / 120 && same.every((v, i) => v === lit.of[i])) return true;
+    lit = { hour, of: same };
     for (const [c, q] of [[sheet, sg], [dusk, dg]] as const) {
       if (c.width !== w || c.height !== h) (c.width = w), (c.height = h);
       q.setTransform(1, 0, 0, 1, 0, 0);
