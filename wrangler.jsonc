@@ -1,6 +1,7 @@
 // silo on Cloudflare Workers: the static Astro build in dist/, plus one small
 // endpoint, /live.json, for the banner (src/live/worker.ts).
-// Deploy with `mise run deploy` (builds, then `wrangler deploy`).
+// Deployed by Workers Builds on every push to main: build `npm run build`, deploy
+// `npx wrangler deploy`. By hand: `mise run deploy`.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "silo", // must match the Worker's name in the Cloudflare dashboard
