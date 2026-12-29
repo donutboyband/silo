@@ -183,7 +183,7 @@ const linked = net.bridges.flatMap(({ a, b }) => (a.node === open ? [b.node] : b
             transform={`translate(${n.x} ${n.y})`}
             role="button"
             tabindex="0"
-            aria-expanded={String(open === n.key)}
+            aria-expanded={open === n.key ? 'true' : 'false'}
             aria-label={`${n.name}: grow its threads`}
           >
             <circle class="node-hit" r={net.nodeR + 18} />

@@ -4,7 +4,7 @@
 import { geoPath } from 'd3-geo';
 import { feature, mesh } from 'topojson-client';
 import { presimplify, simplify } from 'topojson-simplify';
-import type { Topology, GeometryCollection } from 'topojson-specification';
+import type { Topology, GeometryCollection, Objects } from 'topojson-specification';
 import usRaw from 'us-atlas/states-albers-10m.json';
 import countiesRaw from 'us-atlas/counties-albers-10m.json';
 import { albers, areaMap } from './areas';
@@ -13,7 +13,7 @@ import { albers, areaMap } from './areas';
  * state lines, simplified by `detail` (bigger = coarser). One atlas unit is
  * about a pixel at the size the map is shown, so whole units are enough. */
 export function usPaths(detail = 0.5) {
-  const us = simplify(presimplify(usRaw as unknown as Topology), detail) as Topology<{
+  const us = simplify(presimplify(usRaw as unknown as Topology<Objects<{}>>), detail) as Topology<{
     states: GeometryCollection;
     nation: GeometryCollection;
   }>;

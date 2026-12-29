@@ -39,6 +39,7 @@ drawing's `FocusPanel`). Aliases: `@views/*`, `@features/*`, `@shared/*`.
 - `src/views/` – whole pages built from features: `home/Home.astro`, `decamp-one-sheet/` (with its images)
 - `src/features/` – one folder per feature, with an `index.ts` as its public API:
   - `mycelium/` – the network drawing: components, `mycelium.client.ts` (browser code, including the URL handling), `lib/` (build-time network, layouts, US map)
+    - the orbs: `orbs.client.ts` paints every frame, as often as `pace.client.ts` says. All orbs go on one shared WebGL canvas and are copied to the page together at the end, so draw with `stamp` and put anything that goes over an orb in `brush.then`; never copy from `brush.canvas` straight after `brush.paint` (that's what used to make the site slow)
   - `silo-detail/` – a silo's page beside the drawing
   - `about/` – the About panel (its orbs are drawn by `mycelium/about-orbs.client.ts`)
   - `portrait/` – the generative art on the orbs, and the skylines; `mycelium/` draws with its `render.client.ts` and `skylines.ts`

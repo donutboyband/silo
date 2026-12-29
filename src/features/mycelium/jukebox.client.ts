@@ -403,7 +403,7 @@ export function initJukebox(root: HTMLElement) {
   $('.pl-next').addEventListener('click', () => step(1));
   $('.pl-close').addEventListener('click', () => {
     pick('');
-    if (!$('.pl-list').hidden) $('.pl-pick').click(); // its list goes with it
+    if (list && !list.hidden) $<HTMLButtonElement>('.pl-pick').click(); // its list goes with it
   });
   mute.addEventListener('click', () => {
     muted = !muted;

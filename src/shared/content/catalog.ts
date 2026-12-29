@@ -117,7 +117,7 @@ export interface Pillar {
   siteSoon?: boolean;
   items: Item[];
   /** What the orbs look lists on its page, if that isn't its items. */
-  rows?: Pick<Item, 'name' | 'url' | 'list' | 'rings'>[];
+  rows?: Pick<Item, 'name' | 'url' | 'list' | 'rings' | 'soon'>[];
 }
 
 /** Decamp's own website (its own project, port 3004). It isn't online yet, so

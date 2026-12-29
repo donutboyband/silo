@@ -210,7 +210,7 @@ export function grow(
   const web: Line[] = [];
 
   /** a wandering thread from `o`, heading `ang`, about `len` long */
-  function hypha(o: Pt, ang: number, len: number, wd: number, depth: number, c: string, op: number) {
+  function hypha(o: Pt, ang: number, len: number, wd: number, depth: number, c: PillarKey, op: number) {
     const pts: Pt[] = [o];
     let p = o;
     let a = ang;
@@ -682,8 +682,6 @@ export function grow(
   // ---------------------------------------------------------------- moons
   const moons: Moon[] = [];
   if (layout.tied) {
-    const DEG = Math.PI / 180;
-    const apart = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
     const home = (name: string) => pillars.findIndex((p) => p.items.some((it) => it.name === name));
     const links = pillars.flatMap((p, i) =>
       p.items.flatMap((it) => (it.links ?? []).filter((n) => home(n) >= 0 && home(n) !== i).map((n) => [it.name, n])),

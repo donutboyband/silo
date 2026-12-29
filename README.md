@@ -1,6 +1,6 @@
 # silo
 
-The website for [silorecording.com](https://silorecording.com): a static Astro
+The website for [decamp.fm](https://decamp.fm): a static Astro
 site served by Cloudflare Workers.
 
 Setup, commands, layout and constraints are in [AGENTS.md](AGENTS.md).
