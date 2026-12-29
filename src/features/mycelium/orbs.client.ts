@@ -34,6 +34,7 @@ uniform vec3 sunny;      // and its colour
 uniform float goo;       // how far the liquid reaches, in pixels
 uniform float grit;      // size of a grain, in pixels
 uniform float busy;      // how much goes on inside: more for the huge ones
+uniform vec2 origin;     // where on the tray this is being painted (its bottom left)
 
 // the colour inside: broad silky washes, folded through each other
 vec3 inside(vec3 n, float seed, float t, float loud, vec3 deep, vec3 body, vec3 bright, vec3 accent) {
@@ -103,7 +104,7 @@ vec3 scene(float n, vec2 q) {
   return n < 1.5 ? texture2D(sky0, uv).rgb : n < 2.5 ? texture2D(sky1, uv).rgb : n < 3.5 ? texture2D(sky2, uv).rgb : n < 4.5 ? texture2D(sky3, uv).rgb : texture2D(sky4, uv).rgb;
 }
 void main() {
-  vec2 px = gl_FragCoord.xy;
+  vec2 px = gl_FragCoord.xy - origin;
   vec4 d;
   for (int i = 0; i < 4; i++) d[i] = length(px - orb[i].xy) - orb[i].z;
   float m = min(min(d.x, d.y), min(d.z, d.w));
@@ -206,9 +207,29 @@ interface Ball {
   parted?: Map<string, { x: number; y: number; r: number }>;
 }
 
-/** A painter: draws up to four orbs into its canvas, w by h pixels, ready to copy. */
+/** How to paint them: `grain` its size; `much` how much goes on inside; `liquid`
+ * how far they run together; `over` moves the picture inside over; `corner` where
+ * this lot's top left is in the window (without it there's no sun). */
+type How = [grain: number, much?: number, liquid?: number, over?: [number, number], corner?: [number, number]];
+
+/** Where on the painter's canvas something was painted. */
+interface Spot {
+  x: number;
+  y: number;
+}
+
+/** A painter: draws up to four orbs at a time into its canvas, w by h pixels.
+ *
+ * The canvas is a tray: what's painted in a frame goes side by side on it, and
+ * is copied to the page all together at the end. (Copying from a WebGL canvas
+ * makes the browser take a snapshot of all of it whenever something's been
+ * painted since the last copy, so paint, copy, paint, copy... took a
+ * screen-sized one for every orb. This way it's one a frame.) So nothing's to be
+ * copied straight after `paint`: hand it to `then`, and it's done in turn. */
 function painter() {
   const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
   const gl = canvas.getContext('webgl', { alpha: true, antialias: false });
   if (!gl) return null;
   const prog = gl.createProgram()!;
@@ -233,7 +254,7 @@ function painter() {
   gl.bindAttribLocation(prog, 0, 'p');
   gl.vertexAttribPointer(gl.getAttribLocation(prog, 'p'), 2, gl.FLOAT, false, 0, 0);
   const u = (name: string) => gl.getUniformLocation(prog, name);
-  const orb = u('orb'), is = u('is'), c = u('c'), goo = u('goo'), grit = u('grit'), busy = u('busy'), petal = u('petal'), look = u('look'), pic = u('pic'), slide = u('slide'), sun = u('sun'), sunny = u('sunny');
+  const orb = u('orb'), is = u('is'), c = u('c'), goo = u('goo'), grit = u('grit'), busy = u('busy'), petal = u('petal'), look = u('look'), pic = u('pic'), slide = u('slide'), sun = u('sun'), sunny = u('sunny'), origin = u('origin');
   // the skylines, one to a texture; grey until they're painted
   const skies = [0, 1, 2, 3, LEFT].map((i) => {
     const tex = gl.createTexture();
@@ -261,19 +282,61 @@ function painter() {
       new Float32Array(o.colors.flatMap((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255))),
     ]),
   );
+
+  // ---- the tray: rows of what's been painted, top to bottom
+  const MAX = 4096, STEP = 256;
+  let copies: (() => void)[] = [];
+  let x = 0, y = 0, row = 0; // where the next one goes, and how tall this row is
+  let need = { w: 0, h: 0 }; // the room this frame took
+  let roomy = 0; // for how many frames it's been far too big
+  const copyOut = () => {
+    const now = copies;
+    copies = [];
+    for (const copy of now) copy();
+    need.h += y + row;
+    x = y = row = 0;
+  };
+  const up = (n: number) => Math.ceil(n / STEP) * STEP;
+  const place = (w: number, h: number): Spot => {
+    need.w = Math.max(need.w, w);
+    if (x && x + w > canvas.width) (x = 0), (y += row), (row = 0);
+    if (x + w > canvas.width || y + h > canvas.height) {
+      copyOut(); // full: empty it (and resizing would wipe it)
+      if (canvas.width < w) canvas.width = up(w);
+      if (canvas.height < h) canvas.height = up(h);
+    }
+    const at = { x, y };
+    x += w;
+    row = Math.max(row, h);
+    return at;
+  };
+
   return {
     canvas,
     ok: () => !gl.isContextLost(),
+    /** once what's painted so far is copied out: `copy` it from where `paint` said it went */
+    then: (copy: () => void) => void copies.push(copy),
+    /** copies out everything painted so far */
+    copyOut,
+    /** at the end of a frame: copies out the rest, and fits the tray to what it took */
+    done() {
+      copyOut();
+      const w = Math.max(1024, up(need.w)), h = Math.min(MAX, Math.max(STEP, up(need.h)));
+      if (h > canvas.height) canvas.height = h;
+      roomy = canvas.width * canvas.height > 2 * w * h ? roomy + 1 : 0;
+      if (roomy > 60) (canvas.width = w), (canvas.height = h), (roomy = 0);
+      need = { w: 0, h: 0 };
+    },
     /** once a frame: where the sun is in the window (pixels from the top left) */
     light: (to: typeof day) => (day = to),
     /** once a frame: keeps the pictures moving */
     tick: (t: number) => sky?.tick((now = t)),
-    paint(balls: Ball[], w: number, h: number, grain: number, much = 1, liquid = 0.6, over: [number, number] = [0, 0], corner?: [number, number]) {
-      // only ever grows: resizing is slow
-      if (canvas.width < w) canvas.width = w;
-      if (canvas.height < h) canvas.height = h;
-      gl.viewport(0, canvas.height - h, w, h);
-      gl.scissor(0, canvas.height - h, w, h);
+    paint(balls: Ball[], w: number, h: number, ...[grain, much = 1, liquid = 0.6, over = [0, 0], corner]: How): Spot {
+      const at = place(w, h);
+      const foot = canvas.height - at.y - h;
+      gl.viewport(at.x, foot, w, h);
+      gl.scissor(at.x, foot, w, h);
+      gl.uniform2f(origin, at.x, foot);
       gl.enable(gl.SCISSOR_TEST);
       put.orb.fill(-1e5); // spare places: nowhere near
       put.is.fill(0);
@@ -288,7 +351,7 @@ function painter() {
         if (n === 0 && b.parted && sky!.leave(out, now)) n = LEFT;
         else if (n >= 0) sky!.want(n, now);
         held[i] = n + 1;
-        put.orb.set([b.x, canvas.height - b.y, b.r], i * 3);
+        put.orb.set([b.x, h - b.y, b.r], i * 3);
         put.is.set([orbs[b.key].seed, b.flow, b.loud, b.alpha ?? 1], i * 4);
         put.c.set(rgb.get(b.key)!, i * 15);
         const path = b.holds ?? b.key;
@@ -318,8 +381,7 @@ function painter() {
       gl.uniform3fv(c, put.c);
       gl.uniform4fv(pic, held);
       gl.uniform2f(slide, ...over);
-      // (`corner`: where this canvas's is in the window; without it there's no sun)
-      gl.uniform4f(sun, day.x - (corner?.[0] ?? 0), canvas.height - (day.y - (corner?.[1] ?? 0)), day.far, corner ? day.level : 0);
+      gl.uniform4f(sun, day.x - (corner?.[0] ?? 0), h - (day.y - (corner?.[1] ?? 0)), day.far, corner ? day.level : 0);
       gl.uniform3fv(sunny, day.rgb);
       gl.uniform4fv(petal, put.petal);
       gl.uniform4fv(look, put.look);
@@ -327,6 +389,7 @@ function painter() {
       gl.uniform1f(grit, grain);
       gl.uniform1f(busy, much);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return at;
     },
   };
 }
@@ -583,9 +646,11 @@ export function initOrbs(root: HTMLElement) {
     feel: (t, x, y, r, dt) => feel(t as ReturnType<typeof touched>, x, y, r, dt),
     paint(g, key, size, x, y, r, t, at) {
       const s = state.get(key)!, dpr = Math.min(2, devicePixelRatio);
-      brush.paint([{ key, x, y, r: r * (1 + s.loud * 0.06), flow: s.flow + t.run, loud: s.loud + 0.14 * t.on }], size, size, dpr * 0.8, 1, 0.6, [0, 0], [at.left * dpr, at.top * dpr]);
-      g.clearRect(0, 0, size, size);
-      g.drawImage(brush.canvas, 0, 0, size, size, 0, 0, size, size);
+      const on = brush.paint([{ key, x, y, r: r * (1 + s.loud * 0.06), flow: s.flow + t.run, loud: s.loud + 0.14 * t.on }], size, size, dpr * 0.8, 1, 0.6, [0, 0], [at.left * dpr, at.top * dpr]);
+      brush.then(() => {
+        g.clearRect(0, 0, size, size);
+        g.drawImage(brush.canvas, on.x, on.y, size, size, 0, 0, size, size);
+      });
     },
   });
 
@@ -658,7 +723,7 @@ export function initOrbs(root: HTMLElement) {
     // the About panel, over it all: the page rests while it's covered
     if (about) {
       brush.light({ x: sky.x * W, y: (1 - sky.y) * innerHeight * dpr, far: Math.min(wide, innerHeight) * dpr * 0.5, level: sky.glow * up, rgb: sky.sun });
-      if (about(still ? 0 : dt, dpr)) return;
+      if (about(still ? 0 : dt, dpr)) return brush.done();
     }
     // on Decamp Mag's page its orb is the sun: the light comes from there
     const { k: noon, ride } = crossing.move(sky.hour, still ? 0 : dt);
@@ -702,15 +767,25 @@ export function initOrbs(root: HTMLElement) {
     if (!root.classList.contains('intro')) apart = still ? 1 : Math.min(1, apart + dt / 1.3);
     const fused: Ball[] = [];
     const kids = small(still ? 0 : dt, lines);
+    /** paints some orbs, to be laid on `g` with its corner at left, top */
+    const stamp = (g: CanvasRenderingContext2D, alpha: number, left: number, top: number, w: number, h: number, balls: Ball[], ...how: How) => {
+      const at = brush.paint(balls, w, h, ...how);
+      brush.then(() => {
+        g.globalAlpha = alpha;
+        g.drawImage(brush.canvas, at.x, at.y, w, h, left, top, w, h);
+      });
+    };
     const parted = new Map([...lines.parted].map(([k, o]) => [k, { x: o.x * dpr, y: o.y * dpr, r: o.r * dpr }]));
     const tools = {
       plain(size: number) {
         fit(spare, size * 4, size);
         const s = state.get('recording')!;
         const four = [0, 1, 2, 3].map((i): Ball => ({ key: 'recording', holds: '', x: size * (i + 0.5), y: size / 2, r: size / 2 - 2, flow: s.flow + i * 2.3, loud: s.loud }));
-        brush.paint(four, size * 4, size, dpr * 0.8);
+        // (rings.client.ts draws on the map as it goes: what's waiting goes first)
+        const at = brush.paint(four, size * 4, size, dpr * 0.8);
+        brush.copyOut();
         sg.clearRect(0, 0, size * 4, size);
-        sg.drawImage(brush.canvas, 0, 0, size * 4, size, 0, 0, size * 4, size);
+        sg.drawImage(brush.canvas, at.x, at.y, size * 4, size, 0, 0, size * 4, size);
         return spare;
       },
       orb(holds: string, px: number, py: number, pr: number, alpha: number, shift: number, loud: number, key = 'recording') {
@@ -718,9 +793,7 @@ export function initOrbs(root: HTMLElement) {
         glow(key, px, py, pr, s.loud + loud, alpha * 0.6);
         const r = pr * dpr * (1 + s.loud * 0.09), x = px * dpr, y = (py - box.top + lead) * dpr;
         const size = Math.ceil(r * 2) + 4, left = Math.floor(x - size / 2), top = Math.floor(y - size / 2);
-        brush.paint([{ key, holds, x: x - left, y: y - top, r, flow: s.flow + shift, loud: s.loud + loud }], size, size, dpr * 0.8, 1, 0.6, [0, 0], [left, top + drop]);
-        map.g.globalAlpha = alpha;
-        map.g.drawImage(brush.canvas, 0, 0, size, size, left, top, size, size);
+        stamp(map.g, alpha, left, top, size, size, [{ key, holds, x: x - left, y: y - top, r, flow: s.flow + shift, loud: s.loud + loud }], dpr * 0.8, 1, 0.6, [0, 0], [left, top + drop]);
       },
       // PLACEHOLDER: a look inside a giant orb, for a sneak peek of the campaign.
       // (A real picture or film: draw it here instead.)
@@ -736,34 +809,36 @@ export function initOrbs(root: HTMLElement) {
           if (!fresh) pic.wait = 3;
           fit(pic.el, full, h);
           const s = state.get(k.key)!;
-          brush.paint([{ key: k.key, holds: `${k.holds}/art`, x: full / 2, y: h / 2, r: full * 0.62, flow: s.flow + k.shift + 3, loud: 0.12 * k.on }], full, h, dpr * 0.8);
           const pg = pic.el.getContext('2d')!;
           pg.clearRect(0, 0, full, h);
-          pg.drawImage(brush.canvas, 0, 0, full, h, 0, 0, full, h);
+          stamp(pg, 1, 0, 0, full, h, [{ key: k.key, holds: `${k.holds}/art`, x: full / 2, y: h / 2, r: full * 0.62, flow: s.flow + k.shift + 3, loud: 0.12 * k.on }], dpr * 0.8);
         }
-        const g = map.g;
-        g.save();
-        g.beginPath();
-        g.rect(x, y, w, h);
-        g.clip();
-        g.globalAlpha = k.alpha;
-        g.drawImage(pic.el, x, y);
-        // its name in lights, on a bit of shade
-        const dot = (1.9 + 0.8 * k.front) * dpr;
-        const left = x + k.r * dpr + 14 * dpr, foot = y + h - 13 * dpr;
-        const shade = g.createLinearGradient(0, y + h, 0, y + h - Math.min(h, 62 * dpr));
-        shade.addColorStop(0, 'rgb(12 12 20 / 0.72)');
-        shade.addColorStop(1, 'rgb(12 12 20 / 0)');
-        g.fillStyle = shade;
-        g.fillRect(x, y, w, h);
-        g.translate(left, foot - 7 * dot);
-        g.scale(dot, dot);
-        g.lineCap = 'round';
-        g.lineWidth = 0.95;
-        g.strokeStyle = '#fff6e6';
-        if (!lights.has(k.name)) lights.set(k.name, new Path2D(dots(k.name).d));
-        g.stroke(lights.get(k.name)!);
-        g.restore();
+        const el = pic.el;
+        brush.then(() => {
+          const g = map.g;
+          g.save();
+          g.beginPath();
+          g.rect(x, y, w, h);
+          g.clip();
+          g.globalAlpha = k.alpha;
+          g.drawImage(el, x, y);
+          // its name in lights, on a bit of shade
+          const dot = (1.9 + 0.8 * k.front) * dpr;
+          const left = x + k.r * dpr + 14 * dpr, foot = y + h - 13 * dpr;
+          const shade = g.createLinearGradient(0, y + h, 0, y + h - Math.min(h, 62 * dpr));
+          shade.addColorStop(0, 'rgb(12 12 20 / 0.72)');
+          shade.addColorStop(1, 'rgb(12 12 20 / 0)');
+          g.fillStyle = shade;
+          g.fillRect(x, y, w, h);
+          g.translate(left, foot - 7 * dot);
+          g.scale(dot, dot);
+          g.lineCap = 'round';
+          g.lineWidth = 0.95;
+          g.strokeStyle = '#fff6e6';
+          if (!lights.has(k.name)) lights.set(k.name, new Path2D(dots(k.name).d));
+          g.stroke(lights.get(k.name)!);
+          g.restore();
+        });
       },
     };
     // Campaigns' own, and then what they came out of
@@ -783,9 +858,7 @@ export function initOrbs(root: HTMLElement) {
       glow(key, b.x, b.y, r / dpr, s.loud + 0.2 * on, b.grown * 0.7 * alpha);
       const size = Math.ceil(r * 2) + 4;
       const left = Math.floor(x - size / 2), top = Math.floor(y - size / 2);
-      brush.paint([{ key, holds: b.el.dataset.bud, parted, x: x - left, y: y - top, r, flow: s.flow + 1.7 * (i + 1), loud: s.loud + 0.14 * on }], size, size, dpr * 0.8, 1, 0.6, [0, 0], [left, top + drop]);
-      map.g.globalAlpha = Math.min(1, b.grown * 4) * alpha;
-      map.g.drawImage(brush.canvas, 0, 0, size, size, left, top, size, size);
+      stamp(map.g, Math.min(1, b.grown * 4) * alpha, left, top, size, size, [{ key, holds: b.el.dataset.bud, parted, x: x - left, y: y - top, r, flow: s.flow + 1.7 * (i + 1), loud: s.loud + 0.14 * on }], dpr * 0.8, 1, 0.6, [0, 0], [left, top + drop]);
     });
     // Music's rings
     ringed(map.g, still ? 0 : dt, lines.time(), mouse, lead - box.top, dpr, lines, tools);
@@ -815,9 +888,7 @@ export function initOrbs(root: HTMLElement) {
       });
       for (const o of four) glow(o.key, o.x / dpr, o.y / dpr - lead + box.top, (o.r / dpr) * 0.8, o.loud, shown * 0.4);
       const size = Math.ceil(R * 3), left = Math.floor(x - size / 2), top = Math.floor(y - size / 2);
-      brush.paint(four.map((o) => ({ ...o, x: o.x - left, y: o.y - top })), size, size, dpr * 0.8, 1, R * 0.17, [0, 0], [left, top + drop]);
-      map.g.globalAlpha = shown;
-      map.g.drawImage(brush.canvas, 0, 0, size, size, left, top, size, size);
+      stamp(map.g, shown, left, top, size, size, four.map((o) => ({ ...o, x: o.x - left, y: o.y - top })), dpr * 0.8, 1, R * 0.17, [0, 0], [left, top + drop]);
     }
     const placed: { x: number; y: number; r: number }[] = lines.buds.map(({ x, y, r }) => ({ x, y, r }));
     for (const m of marks) {
@@ -865,10 +936,8 @@ export function initOrbs(root: HTMLElement) {
       glow(m.key, x / dpr, y / dpr - lead + box.top, r / dpr, s.loud + 0.2 * t.on, alpha * (1 - shine));
       const size = Math.ceil(r * 2) + 4;
       const left = Math.floor(x - size / 2), top = Math.floor(y - size / 2);
-      brush.paint([{ key: m.key, holds: m.holds, parted, x: x - left, y: y - top, r, flow: s.flow + m.shift + t.run, loud: s.loud + 0.14 * t.on }], size, size, dpr * 0.8, 1, 0.6, [0, 0], [left, top + drop]);
-      map.g.globalAlpha = alpha;
-      map.g.drawImage(brush.canvas, 0, 0, size, size, left, top, size, size);
-      if (shine > 0.01) {
+      stamp(map.g, alpha, left, top, size, size, [{ key: m.key, holds: m.holds, parted, x: x - left, y: y - top, r, flow: s.flow + m.shift + t.run, loud: s.loud + 0.14 * t.on }], dpr * 0.8, 1, 0.6, [0, 0], [left, top + drop]);
+      if (shine > 0.01) brush.then(() => {
         // lit from inside: gold in the middle of the day, redder as it rises and sets
         const c = sky.sun.map((v, i) => Math.round(255 * (v + ([1, 0.76, 0.3][i] - v) * 0.6))).join(' ');
         map.g.globalCompositeOperation = 'multiply';
@@ -883,16 +952,14 @@ export function initOrbs(root: HTMLElement) {
         map.g.globalCompositeOperation = 'source-over';
         map.g.fillStyle = core;
         map.g.fill();
-      }
+      });
     }
 
     for (const b of fused) glow(b.key, b.x / dpr, b.y / dpr - lead + box.top, b.r / dpr, b.loud, b.alpha!);
     if (fused.length) {
       const view = Math.min(H, Math.ceil(innerHeight * dpr));
       const r = Math.max(...fused.map((b) => b.r));
-      brush.paint(fused, W, view, dpr * 0.8, 1, r * 0.055 * (1 - apart) + 0.6, [0, 0], [0, drop]);
-      map.g.globalAlpha = 1;
-      map.g.drawImage(brush.canvas, 0, 0, W, view, 0, 0, W, view);
+      stamp(map.g, 1, 0, 0, W, view, fused, dpr * 0.8, 1, r * 0.055 * (1 - apart) + 0.6, [0, 0], [0, drop]);
     }
 
     // the glass: it takes on a little of the open silo's colour
@@ -931,11 +998,13 @@ export function initOrbs(root: HTMLElement) {
       const fade = map.g.createLinearGradient(0, top, 0, to);
       fade.addColorStop(0, '#000');
       fade.addColorStop(1, 'transparent');
-      map.g.globalAlpha = 1;
-      map.g.globalCompositeOperation = 'destination-out';
-      map.g.fillStyle = fade;
-      map.g.fillRect(0, 0, W, to);
-      map.g.globalCompositeOperation = 'source-over';
+      brush.then(() => {
+        map.g.globalAlpha = 1;
+        map.g.globalCompositeOperation = 'destination-out';
+        map.g.fillStyle = fade;
+        map.g.fillRect(0, 0, W, to);
+        map.g.globalCompositeOperation = 'source-over';
+      });
     }
 
     // a silo's page: a huge one, mostly off the edge (on a phone, rising
@@ -952,9 +1021,8 @@ export function initOrbs(root: HTMLElement) {
       const left = p.key === 'recording' || p.key === 'creators';
       const x = tall ? (left ? w - r : r) - (left ? 4 : -4) * dpr : w / 2;
       const y = tall ? h / 2 : r + 4 * dpr;
-      brush.paint([{ key: p.key, x, y, r, flow: s.flow + 3, loud: s.loud }], w, h, dpr * 0.9, 1.9, 0.6, tall ? [left ? -0.62 : 0.62, 0] : [0, -0.5], [at.left * dpr, at.top * dpr]);
       p.g.clearRect(0, 0, w, h);
-      p.g.drawImage(brush.canvas, 0, 0, w, h, 0, 0, w, h);
+      stamp(p.g, 1, 0, 0, w, h, [{ key: p.key, x, y, r, flow: s.flow + 3, loud: s.loud }], dpr * 0.9, 1.9, 0.6, tall ? [left ? -0.62 : 0.62, 0] : [0, -0.5], [at.left * dpr, at.top * dpr]);
     }
 
     // the player's: the silo playing, or all four stuck together while none is
@@ -965,9 +1033,8 @@ export function initOrbs(root: HTMLElement) {
         const small = (key: string, x: number, y: number, r: number): Ball => ({ key, x, y, r, flow: state.get(key)!.flow, loud: state.get(key)!.loud });
         const show = (l: typeof disc, w: number, balls: Ball[], goo?: number) => {
           fit(l.el, w, w);
-          brush.paint(balls, w, w, dpr * 0.8, 1, goo);
           l.g.clearRect(0, 0, w, w);
-          l.g.drawImage(brush.canvas, 0, 0, w, w, 0, 0, w, w);
+          stamp(l.g, 1, 0, 0, w, w, balls, dpr * 0.8, 1, goo);
         };
         if (key) show(disc, w, [small(key, w / 2, w / 2, w / 2 - 1)]);
         else show(disc, w, listed.map((l, i) => small(l.key, w * (i % 2 ? 0.735 : 0.265), w * (i < 2 ? 0.265 : 0.735), w * 0.25)), w * 0.012);
@@ -978,6 +1045,7 @@ export function initOrbs(root: HTMLElement) {
           }
       }
     }
+    brush.done();
     root.classList.add('orbs');
   };
   requestAnimationFrame(frame);
