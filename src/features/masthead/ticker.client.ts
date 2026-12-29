@@ -87,7 +87,8 @@ document.querySelectorAll<HTMLElement>('.ticker').forEach((t) => {
 
   const fill = () => {
     let cols = 0;
-    const all = items.flatMap(lines);
+    // (just after an update, the news can be in another version's form: leave that out)
+    const all = items.flatMap(lines).filter((l) => typeof l.text === 'string');
     groups.forEach((g, again) => {
       g.replaceChildren(
         ...all.flatMap(({ text, url, egg, icon }) => {
@@ -121,7 +122,8 @@ document.querySelectorAll<HTMLElement>('.ticker').forEach((t) => {
   };
   const load = async () => {
     try {
-      const r = await fetch('/live.json');
+      // (Cloudflare has browsers keep it for hours, so ask past their copy)
+      const r = await fetch('/live.json', { cache: 'no-store' });
       if (r.ok) news = { ...news, ...(await r.json()) };
     } catch {} // the rest of the banner carries on without it
   };

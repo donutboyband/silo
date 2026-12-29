@@ -1,6 +1,6 @@
 # silo
 
-Static Astro site for decamp.fm, served by Cloudflare Workers as an
+Static Astro site for decamp.fm, served by Cloudflare as a
 Worker with one small endpoint: `/live.json` (`src/live/`), the scores, stocks,
 L trains and weather in the banner. Build output in `dist/` is uploaded as-is.
 
@@ -20,7 +20,7 @@ L trains and weather in the banner. Build output in `dist/` is uploaded as-is.
 | Build to `dist/` | `npm run build` | `mise run build` |
 | Preview build (Astro) | `npm run preview` | `mise run preview` |
 | Serve build as Cloudflare will (headers, 404s) | `npm run serve` | `mise run serve` |
-| Build and deploy | `npm run deploy` | `mise run deploy` |
+| Build and deploy by hand (a push to `main` also deploys) | `npm run deploy` | `mise run deploy` |
 | Remove `dist/` and `.astro/` | | `mise run clean` |
 
 ## Layout
@@ -40,7 +40,9 @@ drawing's `FocusPanel`). Aliases: `@views/*`, `@features/*`, `@shared/*`.
 - `src/features/` – one folder per feature, with an `index.ts` as its public API:
   - `mycelium/` – the network drawing: components, `mycelium.client.ts` (browser code, including the URL handling), `lib/` (build-time network, layouts, US map)
   - `silo-detail/` – a silo's page beside the drawing
-  - `about/` – the About panel
+  - `about/` – the About panel (its orbs are drawn by `mycelium/about-orbs.client.ts`)
+  - `portrait/` – the generative art on the orbs, and the skylines; `mycelium/` draws with its `render.client.ts` and `skylines.ts`
+  - `eggs/` – the Easter egg list
   - `top-bar/` – social menus, Subscribe, Contact
   - `masthead/` – the title and news banner
 - `src/shared/` – used by several features:
@@ -49,7 +51,7 @@ drawing's `FocusPanel`). Aliases: `@views/*`, `@features/*`, `@shared/*`.
   - `content/social-menus.ts`
   - `layouts/Base.astro` – the page shell
   - `styles/silo.css` – global styles and tokens (`--accent`, pillar colours)
-  - `lib/` – `links.ts` (markup helpers), `reveal.ts` (motion and keyboard helpers)
+  - `lib/` – `links.ts` (markup helpers), `reveal.ts` (motion and keyboard helpers), `dotmatrix.ts` and `dot-icons.ts` (the banner's pixel letters and icons)
   - `ui/` – `SocialIcon`, `signup/` (the email row and its handler)
 - `src/live/` – `/live.json`: `live.ts` fetches it, `worker.ts` serves it on Cloudflare, `astro.config.mjs` in development
 - `public/` – copied verbatim into `dist/`: `_headers` (security and cache headers), `favicon.svg`, `fonts/`, `silo/` (marks and grain)

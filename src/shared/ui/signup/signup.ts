@@ -1,5 +1,4 @@
-// The email sign-up form in the Subscribe menu: Decamp's weekly
-// email, or just the major updates.
+// The email sign-up form in the Subscribe menu: one list, for updates.
 // Placeholder: there's no newsletter service yet, so nothing is sent.
 
 const BAD_EMAIL = 'That email address doesn’t look right.';
@@ -15,8 +14,7 @@ export function wireSignup(form: HTMLFormElement) {
       note.textContent = BAD_EMAIL;
       email.focus();
     } else {
-      // TODO: send the email and new FormData(form).get('frequency')
-      // ('weekly' or 'major') to the newsletter service once one is chosen.
+      // TODO: send the email to the newsletter service once one is chosen.
       note.textContent = NOT_LIVE;
     }
   });
