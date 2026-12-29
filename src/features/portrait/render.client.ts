@@ -153,7 +153,8 @@ export function renderer() {
     gl.bindAttribLocation(p, 0, 'p');
     for (let i = 0; i < STRIDE / 4; i++) gl.bindAttribLocation(p, i + 1, `m${i}`);
     gl.linkProgram(p);
-    return { p, u: (n: string) => gl.getUniformLocation(p, n) };
+    const at = new Map<string, WebGLUniformLocation | null>();
+    return { p, u: (n: string) => (at.has(n) ? at.get(n)! : (at.set(n, gl.getUniformLocation(p, n)), at.get(n)!)) };
   };
   const ground = make(FULL, GROUND), mark = make(MARK_V, MARK_F), orb = make(FULL, ORB);
 

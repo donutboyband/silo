@@ -15,6 +15,9 @@ export function pictureIn(path: string) {
 /** and the picture of what's left in Decamp Mag's orb as its cities pull out */
 export const LEFT = 4;
 
+/** seconds between one picture and the next: they barely move, and each is a lot of paint */
+const BEAT = 1 / 16;
+
 /** Keeps the pictures that are in view moving, one at a time, handing each to
  * `use` once it's painted. */
 export function skylines(use: (i: number, picture: HTMLCanvasElement) => void) {
@@ -24,7 +27,7 @@ export function skylines(use: (i: number, picture: HTMLCanvasElement) => void) {
   const seeds = [12.6, 3, 14, 25];
   const wanted = new Set<number>();
   const done = new Set<number>();
-  let turn = 0, beat = 0;
+  let turn = 0, last = -1;
   const paint = (i: number, t: number) => {
     brush.paint(scenes[i], 1024, 9, t, 1, seeds[i], true);
     use(i, brush.canvas);
@@ -73,7 +76,9 @@ export function skylines(use: (i: number, picture: HTMLCanvasElement) => void) {
     tick(t: number) {
       const list = [...wanted];
       wanted.clear();
-      if (list.length && beat++ % 2 === 0) paint(list[turn++ % list.length], t);
+      if (!list.length || t - last < BEAT) return;
+      last = t;
+      paint(list[turn++ % list.length], t);
     },
   };
 }

@@ -74,27 +74,32 @@ vec3 lay(vec3 col, vec2 q, vec4 at, vec4 how, float t) {
   float kind = floor(how.a), cut = fract(how.a);
   // the colour it stains the wash with
   col = mix(col, how.rgb, 0.3 * (1.0 - smoothstep(0.1, at.w * 1.5, far)));
-  float a = id + 0.28 * sin(t * 0.6 + id * 3.0);
-  vec2 d = vec2(away.x * cos(a) + away.y * sin(a), away.y * cos(a) - away.x * sin(a)) / at.w;
-  float ragged = cloud(d * 3.2 + id * 9.0) - 0.5;
-  // a long bent stroke, a round petal, or a broad one
-  d.y += (cut - 0.5) * (kind < 0.5 ? 0.45 : 0.4) * (d.x * d.x - 0.25);
-  vec2 size = kind < 0.5 ? vec2(0.95, 0.17 + 0.05 * cut) : kind < 1.5 ? vec2(0.6, 0.33 + 0.05 * cut) : vec2(0.76, 0.25 + 0.05 * cut);
-  size.y *= 1.0 - 0.6 * clamp(d.x, -1.0, 1.0);
-  float e = length(d / size) + ragged * 0.24;
-  float on = 1.0 - smoothstep(0.86, 1.1, e);
-  // bristles: the paint runs thin towards one end
-  float dry = cloud(vec2(d.x * 2.0 + id * 5.0, d.y * 26.0));
-  on *= mix(1.0, smoothstep(0.12, 0.6, dry + 0.45 - 0.5 * d.x), kind < 0.5 ? 0.85 : 0.45);
-  vec3 c = how.rgb * (0.93 + 0.14 * dry) + 0.05 * ragged;
-  col = mix(col, c, on * 0.95);
+  // (the paint itself never reaches this far, only its flecks do)
+  if (far < at.w * 1.6) {
+    float a = id + 0.28 * sin(t * 0.6 + id * 3.0);
+    vec2 d = vec2(away.x * cos(a) + away.y * sin(a), away.y * cos(a) - away.x * sin(a)) / at.w;
+    float ragged = cloud(d * 3.2 + id * 9.0) - 0.5;
+    // a long bent stroke, a round petal, or a broad one
+    d.y += (cut - 0.5) * (kind < 0.5 ? 0.45 : 0.4) * (d.x * d.x - 0.25);
+    vec2 size = kind < 0.5 ? vec2(0.95, 0.17 + 0.05 * cut) : kind < 1.5 ? vec2(0.6, 0.33 + 0.05 * cut) : vec2(0.76, 0.25 + 0.05 * cut);
+    size.y *= 1.0 - 0.6 * clamp(d.x, -1.0, 1.0);
+    float e = length(d / size) + ragged * 0.24;
+    float on = 1.0 - smoothstep(0.86, 1.1, e);
+    // bristles: the paint runs thin towards one end
+    float dry = cloud(vec2(d.x * 2.0 + id * 5.0, d.y * 26.0));
+    on *= mix(1.0, smoothstep(0.12, 0.6, dry + 0.45 - 0.5 * d.x), kind < 0.5 ? 0.85 : 0.45);
+    vec3 c = how.rgb * (0.93 + 0.14 * dry) + 0.05 * ragged;
+    col = mix(col, c, on * 0.95);
+  }
   for (int i = 0; i < 9; i++) {
     float k = float(i) + id * 7.0;
-    float b = k * 2.4 + 0.25 * sin(t * 0.5 + k);
     float r = at.w * (0.5 + 1.1 * fract(k * 0.618));
+    float tiny = fract(k * 0.37), size = at.w * (0.06 + 0.2 * tiny * tiny);
+    if (abs(far - r) > 0.05 + size * 1.5) continue; // nowhere near this one
+    float b = k * 2.4 + 0.25 * sin(t * 0.5 + k);
     vec2 f = away - r * vec2(cos(b), sin(b)) - 0.03 * vec2(sin(t + k * 3.0), cos(t * 0.8 + k));
     float s = b * 1.7 + t * 0.3;
-    f = vec2(f.x * cos(s) + f.y * sin(s), f.y * cos(s) - f.x * sin(s)) / (at.w * (0.06 + 0.2 * pow(fract(k * 0.37), 2.0)));
+    f = vec2(f.x * cos(s) + f.y * sin(s), f.y * cos(s) - f.x * sin(s)) / size;
     f.y /= 1.0 - 0.5 * clamp(f.x, -1.0, 1.0);
     col = mix(col, how.rgb * 1.03, 0.9 * (1.0 - smoothstep(0.7, 1.15, length(f / vec2(1.0, 0.5)))));
   }
